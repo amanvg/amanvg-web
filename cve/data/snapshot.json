@@ -1,9 +1,9 @@
 {
- "generatedAt": "2026-11-29T07:24:09Z",
+ "generatedAt": "2026-11-29T20:29:27Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.11.27",
  "kevCount": 1808,
- "epssDate": "2026-11-28",
+ "epssDate": "2026-11-29",
  "items": [
   {
    "id": "CVE-2023-25914",
@@ -127,7 +127,7 @@
     "ransomware": false
    },
    "epss": 0.011,
-   "percentile": 0.654,
+   "percentile": 0.653,
    "cvss": 6.5,
    "cvssVersion": "3.1",
    "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N",
@@ -720,8 +720,8 @@
     "due": "2026-11-28",
     "ransomware": false
    },
-   "epss": 0.073,
-   "percentile": 0.951,
+   "epss": 0.124,
+   "percentile": 0.969,
    "cvss": 10.0,
    "cvssVersion": "3.1",
    "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:H/A:H",
@@ -918,8 +918,8 @@
     "due": "2026-11-23",
     "ransomware": false
    },
-   "epss": 0.011,
-   "percentile": 0.657,
+   "epss": 0.027,
+   "percentile": 0.867,
    "cvss": 9.8,
    "cvssVersion": "3.1",
    "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
@@ -1088,8 +1088,8 @@
    "name": "Apache HTTP Server: mod_http2: heap corruption and RCE in assign_headers",
    "published": "2026-11-11",
    "kev": null,
-   "epss": 0.249,
-   "percentile": 0.984,
+   "epss": 0.282,
+   "percentile": 0.985,
    "cvss": 8.1,
    "cvssVersion": "3.1",
    "cvssVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
