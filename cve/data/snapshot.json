@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-28T19:59:47Z",
+ "generatedAt": "2026-11-29T07:24:09Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.11.27",
  "kevCount": 1808,
@@ -908,28 +908,6 @@
    "cwe": "Unprotected Alternate Channel"
   },
   {
-   "id": "CVE-2026-76418",
-   "vendor": "Cisco",
-   "product": "Secure Firewall ASA Software and Cisco Secure FTD Software",
-   "name": "Cisco Secure Firewall ASA Software and Cisco Secure FTD Software Unchecked Return Value to NULL Pointer Dereference Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-10-29",
-    "due": "2026-11-01",
-    "ransomware": false
-   },
-   "epss": 0.01,
-   "percentile": 0.615,
-   "cvss": 8.6,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "partial",
-   "cweId": "CWE-690",
-   "cwe": "Unchecked Return Value to NULL Pointer Dereference"
-  },
-  {
    "id": "CVE-2026-76466",
    "vendor": "Cisco",
    "product": "Expressway Series",
@@ -994,28 +972,6 @@
    "impact": "total",
    "cweId": "CWE-94",
    "cwe": "Improper Control of Generation of Code ('Code Injection')"
-  },
-  {
-   "id": "CVE-2026-97229",
-   "vendor": "GitLab",
-   "product": "Community Edition and Enterprise Edition",
-   "name": "GitLab Community Edition and Enterprise Edition Integer Overflow or Wraparound Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-10-29",
-    "due": "2026-11-01",
-    "ransomware": false
-   },
-   "epss": 0.743,
-   "percentile": 0.996,
-   "cvss": 10.0,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-190",
-   "cwe": "Integer Overflow or Wraparound"
   },
   {
    "id": "CVE-2019-25782",
