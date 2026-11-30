@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-29T20:29:27Z",
+ "generatedAt": "2026-11-30T08:18:29Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.11.27",
  "kevCount": 1808,
@@ -182,28 +182,6 @@
    "cwe": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
   },
   {
-   "id": "CVE-2026-111357",
-   "vendor": "Ivanti",
-   "product": "Connect Secure",
-   "name": "Ivanti Connect Secure Missing Authentication for Critical Function Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-10-30",
-    "due": "2026-11-02",
-    "ransomware": false
-   },
-   "epss": 0.006,
-   "percentile": 0.403,
-   "cvss": 7.0,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-829",
-   "cwe": "Inclusion of Functionality from Untrusted Control Sphere"
-  },
-  {
    "id": "CVE-2026-111560",
    "vendor": "Barracuda Networks",
    "product": "Multiple Products",
@@ -334,28 +312,6 @@
    "impact": "total",
    "cweId": "CWE-77",
    "cwe": "Improper Neutralization of Special Elements used in a Command ('Command Injection')"
-  },
-  {
-   "id": "CVE-2026-118527",
-   "vendor": "Ivanti",
-   "product": "Connect Secure",
-   "name": "Ivanti Connect Secure Generation of Predictable Numbers or Identifiers Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-10-30",
-    "due": "2026-11-13",
-    "ransomware": false
-   },
-   "epss": 0.008,
-   "percentile": 0.55,
-   "cvss": 4.3,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:N",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "partial",
-   "cweId": "CWE-340",
-   "cwe": "Generation of Predictable Numbers or Identifiers"
   },
   {
    "id": "CVE-2026-119977",
