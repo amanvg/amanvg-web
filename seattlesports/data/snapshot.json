@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-30T09:38:01.015Z",
+ "generatedAt": "2026-12-01T12:02:16.896Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -275,13 +275,13 @@
     "lastGame": null,
     "liveGame": null,
     "nextGame": {
-     "date": "2027-03-24T04:00Z",
+     "date": "2027-03-25T00:10Z",
      "competitions": [
       {
        "status": {
         "type": {
          "state": "pre",
-         "shortDetail": "TBD",
+         "shortDetail": "3/24 - 8:10 PM EDT",
          "description": "Scheduled"
         }
        },
