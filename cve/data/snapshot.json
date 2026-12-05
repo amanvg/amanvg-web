@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-04T20:48:48Z",
+ "generatedAt": "2026-12-05T07:43:11Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.04",
  "kevCount": 1814,
@@ -70,28 +70,6 @@
    "impact": "total",
    "cweId": "CWE-116",
    "cwe": "Improper Encoding or Escaping of Output"
-  },
-  {
-   "id": "CVE-2024-27834",
-   "vendor": "Apple",
-   "product": "Multiple Products",
-   "name": "Apple Multiple Products Improper Authentication Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-04",
-    "due": "2026-11-18",
-    "ransomware": false
-   },
-   "epss": 0.01,
-   "percentile": 0.649,
-   "cvss": 5.5,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "partial",
-   "cweId": "CWE-287",
-   "cwe": "Improper Authentication"
   },
   {
    "id": "CVE-2025-41450",
@@ -1236,24 +1214,6 @@
    "impact": "total",
    "cweId": "CWE-416",
    "cwe": "Use After Free"
-  },
-  {
-   "id": "CVE-2026-122051",
-   "vendor": "Edimax",
-   "product": "BR-6208AC",
-   "name": "Edimax BR-6208AC mp command injection",
-   "published": "2026-11-05",
-   "kev": null,
-   "epss": 0.05,
-   "percentile": 0.924,
-   "cvss": 10.0,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-77",
-   "cwe": "Command Injection"
   },
   {
    "id": "CVE-2026-123007",
