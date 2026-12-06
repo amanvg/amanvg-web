@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-05T23:24:36.764Z",
+ "generatedAt": "2026-12-06T04:12:19.260Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -681,7 +681,7 @@
       {
        "name": "gamesBehind",
        "abbreviation": "GB",
-       "displayValue": "18"
+       "displayValue": "20"
       },
       {
        "name": "losses",
@@ -721,7 +721,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "2"
+        "displayValue": "4"
        },
        {
         "name": "losses",
@@ -770,12 +770,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "40"
+        "displayValue": "42"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "17"
+        "displayValue": "18"
        },
        {
         "name": "overtimeLosses",
@@ -799,7 +799,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "18"
+        "displayValue": "20"
        },
        {
         "name": "losses",
@@ -838,7 +838,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "18"
+        "displayValue": "20"
        },
        {
         "name": "losses",
@@ -877,7 +877,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "18"
+        "displayValue": "20"
        },
        {
         "name": "losses",
@@ -916,7 +916,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "20"
+        "displayValue": "22"
        },
        {
         "name": "losses",
@@ -955,7 +955,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "22"
+        "displayValue": "24"
        },
        {
         "name": "losses",
@@ -994,7 +994,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "32"
+        "displayValue": "34"
        },
        {
         "name": "losses",
