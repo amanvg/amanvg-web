@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-06T13:50:37.086Z",
+ "generatedAt": "2026-12-06T21:41:39.989Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -98,7 +98,7 @@
       {
        "name": "gamesBehind",
        "abbreviation": "GB",
-       "displayValue": "4"
+       "displayValue": "4.5"
       },
       {
        "name": "losses",
@@ -148,12 +148,12 @@
        {
         "name": "winPercent",
         "abbreviation": "PCT",
-        "displayValue": ".909"
+        "displayValue": ".917"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "10"
+        "displayValue": "11"
        }
       ]
      },
@@ -167,7 +167,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "3.5"
+        "displayValue": "4"
        },
        {
         "name": "losses",
@@ -201,7 +201,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "4"
+        "displayValue": "4.5"
        },
        {
         "name": "losses",
@@ -235,7 +235,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "7.5"
+        "displayValue": "8"
        },
        {
         "name": "losses",
