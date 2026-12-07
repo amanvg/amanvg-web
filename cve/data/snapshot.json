@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-06T20:28:55Z",
+ "generatedAt": "2026-12-07T08:05:17Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.04",
  "kevCount": 1814,
@@ -798,28 +798,6 @@
    "cwe": "Incorrect Authorization"
   },
   {
-   "id": "CVE-2026-19868",
-   "vendor": "SonicWall",
-   "product": "SonicOS SSLVPN",
-   "name": "SonicWall SonicOS SSLVPN Use of Single-factor Authentication Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-06",
-    "due": "2026-11-20",
-    "ransomware": false
-   },
-   "epss": 0.08,
-   "percentile": 0.95,
-   "cvss": 7.5,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:L/A:N",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "partial",
-   "cweId": "CWE-308",
-   "cwe": "Use of single-factor authentication"
-  },
-  {
    "id": "CVE-2026-20320",
    "vendor": "Cisco",
    "product": "BroadWorks",
@@ -1052,24 +1030,6 @@
    "impact": "total",
    "cweId": "CWE-287",
    "cwe": "Improper Authentication"
-  },
-  {
-   "id": "CVE-2026-102657",
-   "vendor": "esm-dev",
-   "product": "esm.sh",
-   "name": "esm.sh: web.NewHandler allows arbitrary file read via encoded dot-segment path traversal",
-   "published": "2026-11-06",
-   "kev": null,
-   "epss": 0.04,
-   "percentile": 0.91,
-   "cvss": 7.5,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "partial",
-   "cweId": "CWE-22",
-   "cwe": "Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
   },
   {
    "id": "CVE-2026-106023",
