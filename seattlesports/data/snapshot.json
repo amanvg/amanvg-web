@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-08T15:18:05.853Z",
+ "generatedAt": "2026-12-09T13:25:37.852Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -590,13 +590,13 @@
      "cls": "phase-regular"
     },
     "lastGame": {
-     "date": "2026-12-07T01:00Z",
+     "date": "2026-12-09T03:00Z",
      "competitions": [
       {
        "status": {
         "type": {
          "state": "post",
-         "shortDetail": "Final",
+         "shortDetail": "Final/OT",
          "description": "Final"
         }
        },
@@ -606,21 +606,21 @@
          "winner": true,
          "score": "5",
          "team": {
-          "id": "124292",
-          "abbreviation": "SEA",
-          "shortDisplayName": "Kraken",
-          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/sea.png"
+          "id": "18",
+          "abbreviation": "SJ",
+          "shortDisplayName": "Sharks",
+          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/sj.png"
          }
         },
         {
          "homeAway": "away",
          "winner": false,
-         "score": "3",
+         "score": "4",
          "team": {
-          "id": "2",
-          "abbreviation": "BUF",
-          "shortDisplayName": "Sabres",
-          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/buf.png"
+          "id": "124292",
+          "abbreviation": "SEA",
+          "shortDisplayName": "Kraken",
+          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/sea.png"
          }
         }
        ],
@@ -630,13 +630,13 @@
     },
     "liveGame": null,
     "nextGame": {
-     "date": "2026-12-09T03:00Z",
+     "date": "2026-12-11T02:30Z",
      "competitions": [
       {
        "status": {
         "type": {
          "state": "pre",
-         "shortDetail": "12/8 - 10:00 PM EST",
+         "shortDetail": "12/10 - 9:30 PM EST",
          "description": "Scheduled"
         }
        },
@@ -644,19 +644,19 @@
         {
          "homeAway": "home",
          "team": {
-          "id": "18",
-          "abbreviation": "SJ",
-          "shortDisplayName": "Sharks",
-          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/sj.png"
+          "id": "124292",
+          "abbreviation": "SEA",
+          "shortDisplayName": "Kraken",
+          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/sea.png"
          }
         },
         {
          "homeAway": "away",
          "team": {
-          "id": "124292",
-          "abbreviation": "SEA",
-          "shortDisplayName": "Kraken",
-          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/sea.png"
+          "id": "23",
+          "abbreviation": "WSH",
+          "shortDisplayName": "Capitals",
+          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/wsh.png"
          }
         }
        ],
@@ -676,12 +676,12 @@
       {
        "name": "otLosses",
        "abbreviation": "OTL",
-       "displayValue": "2"
+       "displayValue": "3"
       },
       {
        "name": "gamesBehind",
        "abbreviation": "GB",
-       "displayValue": "18"
+       "displayValue": "17"
       },
       {
        "name": "losses",
@@ -691,7 +691,7 @@
       {
        "name": "points",
        "abbreviation": "PTS",
-       "displayValue": "30"
+       "displayValue": "31"
       },
       {
        "name": "wins",
@@ -701,7 +701,7 @@
       {
        "name": "overtimeLosses",
        "abbreviation": "OTL",
-       "displayValue": "2"
+       "displayValue": "3"
       }
      ]
     },
@@ -721,7 +721,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "2"
+        "displayValue": "-"
        },
        {
         "name": "losses",
@@ -731,12 +731,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "46"
+        "displayValue": "48"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "21"
+        "displayValue": "22"
        },
        {
         "name": "overtimeLosses",
@@ -760,7 +760,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "6"
+        "displayValue": "4"
        },
        {
         "name": "losses",
@@ -770,12 +770,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "42"
+        "displayValue": "44"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "18"
+        "displayValue": "19"
        },
        {
         "name": "overtimeLosses",
@@ -794,12 +794,12 @@
        {
         "name": "otLosses",
         "abbreviation": "OTL",
-        "displayValue": "2"
+        "displayValue": "3"
        },
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "18"
+        "displayValue": "17"
        },
        {
         "name": "losses",
@@ -809,7 +809,7 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "30"
+        "displayValue": "31"
        },
        {
         "name": "wins",
@@ -819,7 +819,46 @@
        {
         "name": "overtimeLosses",
         "abbreviation": "OTL",
-        "displayValue": "2"
+        "displayValue": "3"
+       }
+      ]
+     },
+     {
+      "team": {
+       "id": "18",
+       "abbreviation": "SJ",
+       "displayName": "San Jose Sharks"
+      },
+      "stats": [
+       {
+        "name": "otLosses",
+        "abbreviation": "OTL",
+        "displayValue": "3"
+       },
+       {
+        "name": "gamesBehind",
+        "abbreviation": "GB",
+        "displayValue": "17"
+       },
+       {
+        "name": "losses",
+        "abbreviation": "L",
+        "displayValue": "17"
+       },
+       {
+        "name": "points",
+        "abbreviation": "PTS",
+        "displayValue": "31"
+       },
+       {
+        "name": "wins",
+        "abbreviation": "W",
+        "displayValue": "14"
+       },
+       {
+        "name": "overtimeLosses",
+        "abbreviation": "OTL",
+        "displayValue": "3"
        }
       ]
      },
@@ -843,7 +882,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "15"
+        "displayValue": "16"
        },
        {
         "name": "points",
@@ -864,20 +903,20 @@
      },
      {
       "team": {
-       "id": "18",
-       "abbreviation": "SJ",
-       "displayName": "San Jose Sharks"
+       "id": "3",
+       "abbreviation": "CGY",
+       "displayName": "Calgary Flames"
       },
       "stats": [
        {
         "name": "otLosses",
         "abbreviation": "OTL",
-        "displayValue": "3"
+        "displayValue": "2"
        },
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "19"
+        "displayValue": "20"
        },
        {
         "name": "losses",
@@ -887,7 +926,7 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "29"
+        "displayValue": "28"
        },
        {
         "name": "wins",
@@ -897,7 +936,7 @@
        {
         "name": "overtimeLosses",
         "abbreviation": "OTL",
-        "displayValue": "3"
+        "displayValue": "2"
        }
       ]
      },
@@ -922,45 +961,6 @@
         "name": "losses",
         "abbreviation": "L",
         "displayValue": "13"
-       },
-       {
-        "name": "points",
-        "abbreviation": "PTS",
-        "displayValue": "26"
-       },
-       {
-        "name": "wins",
-        "abbreviation": "W",
-        "displayValue": "12"
-       },
-       {
-        "name": "overtimeLosses",
-        "abbreviation": "OTL",
-        "displayValue": "2"
-       }
-      ]
-     },
-     {
-      "team": {
-       "id": "3",
-       "abbreviation": "CGY",
-       "displayName": "Calgary Flames"
-      },
-      "stats": [
-       {
-        "name": "otLosses",
-        "abbreviation": "OTL",
-        "displayValue": "2"
-       },
-       {
-        "name": "gamesBehind",
-        "abbreviation": "GB",
-        "displayValue": "22"
-       },
-       {
-        "name": "losses",
-        "abbreviation": "L",
-        "displayValue": "17"
        },
        {
         "name": "points",
