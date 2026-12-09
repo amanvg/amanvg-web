@@ -1,7 +1,7 @@
 {
- "generatedAt": "2026-12-08T18:21:14Z",
+ "generatedAt": "2026-12-09T11:17:30Z",
  "windowDays": 30,
- "kevCatalogVersion": "2026.12.07",
+ "kevCatalogVersion": "2026.12.08",
  "kevCount": 1815,
  "epssDate": "2026-12-08",
  "items": [
@@ -1376,42 +1376,6 @@
    "impact": "total",
    "cweId": "CWE-89",
    "cwe": "Improper Neutralization of Special Elements used in an SQL Command"
-  },
-  {
-   "id": "CVE-2026-124580",
-   "vendor": "Chengdu Feiyuxing Technology",
-   "product": "VW2100",
-   "name": "Chengdu Feiyuxing Technology VW2100/VEC10GP Weixin Auth Endpoint webserver handle_wechat_cn_wifi os command injection",
-   "published": "2026-11-09",
-   "kev": null,
-   "epss": 0.034,
-   "percentile": 0.892,
-   "cvss": 10.0,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-78",
-   "cwe": "OS Command Injection"
-  },
-  {
-   "id": "CVE-2026-124585",
-   "vendor": "Chengdu Feiyuxing Technology",
-   "product": "VW2100",
-   "name": "Chengdu Feiyuxing Technology VW2100/VEC10GP Web Administration webserver add_expmac os command injection",
-   "published": "2026-11-09",
-   "kev": null,
-   "epss": 0.027,
-   "percentile": 0.863,
-   "cvss": 9.4,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
-   "exploitation": "poc",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-78",
-   "cwe": "OS Command Injection"
   },
   {
    "id": "CVE-2026-12507",
