@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-09T13:25:37.852Z",
+ "generatedAt": "2026-12-10T20:03:42.420Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -843,7 +843,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "17"
+        "displayValue": "18"
        },
        {
         "name": "points",
@@ -903,6 +903,45 @@
      },
      {
       "team": {
+       "id": "8",
+       "abbreviation": "LA",
+       "displayName": "Los Angeles Kings"
+      },
+      "stats": [
+       {
+        "name": "otLosses",
+        "abbreviation": "OTL",
+        "displayValue": "2"
+       },
+       {
+        "name": "gamesBehind",
+        "abbreviation": "GB",
+        "displayValue": "20"
+       },
+       {
+        "name": "losses",
+        "abbreviation": "L",
+        "displayValue": "13"
+       },
+       {
+        "name": "points",
+        "abbreviation": "PTS",
+        "displayValue": "28"
+       },
+       {
+        "name": "wins",
+        "abbreviation": "W",
+        "displayValue": "13"
+       },
+       {
+        "name": "overtimeLosses",
+        "abbreviation": "OTL",
+        "displayValue": "2"
+       }
+      ]
+     },
+     {
+      "team": {
        "id": "3",
        "abbreviation": "CGY",
        "displayName": "Calgary Flames"
@@ -932,45 +971,6 @@
         "name": "wins",
         "abbreviation": "W",
         "displayValue": "13"
-       },
-       {
-        "name": "overtimeLosses",
-        "abbreviation": "OTL",
-        "displayValue": "2"
-       }
-      ]
-     },
-     {
-      "team": {
-       "id": "8",
-       "abbreviation": "LA",
-       "displayName": "Los Angeles Kings"
-      },
-      "stats": [
-       {
-        "name": "otLosses",
-        "abbreviation": "OTL",
-        "displayValue": "2"
-       },
-       {
-        "name": "gamesBehind",
-        "abbreviation": "GB",
-        "displayValue": "22"
-       },
-       {
-        "name": "losses",
-        "abbreviation": "L",
-        "displayValue": "13"
-       },
-       {
-        "name": "points",
-        "abbreviation": "PTS",
-        "displayValue": "26"
-       },
-       {
-        "name": "wins",
-        "abbreviation": "W",
-        "displayValue": "12"
        },
        {
         "name": "overtimeLosses",
