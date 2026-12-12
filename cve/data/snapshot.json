@@ -1,8 +1,8 @@
 {
- "generatedAt": "2026-12-11T15:02:14Z",
+ "generatedAt": "2026-12-12T09:32:03Z",
  "windowDays": 30,
- "kevCatalogVersion": "2026.12.10",
- "kevCount": 1825,
+ "kevCatalogVersion": "2026.12.11",
+ "kevCount": 1826,
  "epssDate": "2026-12-11",
  "items": [
   {
@@ -688,6 +688,28 @@
    "cwe": "Incorrect Authorization"
   },
   {
+   "id": "CVE-2026-140097",
+   "vendor": "Vite",
+   "product": "Vite",
+   "name": "Vite Improper Encoding or Escaping of Output Vulnerability",
+   "published": null,
+   "kev": {
+    "added": "2026-12-11",
+    "due": "2026-12-14",
+    "ransomware": false
+   },
+   "epss": 0.023,
+   "percentile": 0.844,
+   "cvss": 9.1,
+   "cvssVersion": "4.0",
+   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+   "exploitation": "active",
+   "automatable": "yes",
+   "impact": "total",
+   "cweId": "CWE-116",
+   "cwe": "Improper Encoding or Escaping of Output"
+  },
+  {
    "id": "CVE-2026-142748",
    "vendor": "Microsoft",
    "product": ".NET Framework",
@@ -1072,24 +1094,6 @@
    "cwe": "Improper Authentication"
   },
   {
-   "id": "CVE-2026-106023",
-   "vendor": "Apache Software Foundation",
-   "product": "Apache HTTP Server",
-   "name": "Apache HTTP Server: mod_md NULL pointer dereference leads to child process crash",
-   "published": "2026-11-11",
-   "kev": null,
-   "epss": 0.165,
-   "percentile": 0.972,
-   "cvss": 7.5,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
-   "exploitation": "none",
-   "automatable": "yes",
-   "impact": "partial",
-   "cweId": "CWE-476",
-   "cwe": "NULL pointer dereference"
-  },
-  {
    "id": "CVE-2026-113425",
    "vendor": "F5",
    "product": "NGINX Plus",
@@ -1178,24 +1182,6 @@
    "impact": "partial",
    "cweId": "CWE-502",
    "cwe": "Deserialization of Untrusted Data"
-  },
-  {
-   "id": "CVE-2026-119618",
-   "vendor": "Apache Software Foundation",
-   "product": "Apache HTTP Server",
-   "name": "Apache HTTP Server: mod_http2: heap corruption and RCE in assign_headers",
-   "published": "2026-11-11",
-   "kev": null,
-   "epss": 0.249,
-   "percentile": 0.98,
-   "cvss": 8.1,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "none",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-362",
-   "cwe": "Concurrent Execution using Shared Resource with Improper Synchronization"
   },
   {
    "id": "CVE-2026-121810",
@@ -1376,24 +1362,6 @@
    "impact": "total",
    "cweId": "CWE-89",
    "cwe": "Improper Neutralization of Special Elements used in an SQL Command"
-  },
-  {
-   "id": "CVE-2026-12507",
-   "vendor": "Zohocorp",
-   "product": "AssetExplorer",
-   "name": "Authenticated remote code execution",
-   "published": "2026-11-12",
-   "kev": null,
-   "epss": 0.131,
-   "percentile": 0.966,
-   "cvss": 9.1,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:C/C:H/I:H/A:H",
-   "exploitation": "none",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-89",
-   "cwe": "– SQL Injection"
   },
   {
    "id": "CVE-2026-125615",
@@ -2314,24 +2282,6 @@
    "cwe": "OS Command Injection"
   },
   {
-   "id": "CVE-2026-140097",
-   "vendor": "vitejs",
-   "product": "vite",
-   "name": "Vite: Remote code execution using `__vite-browser-external` virtual module",
-   "published": "2026-11-30",
-   "kev": null,
-   "epss": 0.023,
-   "percentile": 0.844,
-   "cvss": 9.1,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-116",
-   "cwe": "Improper Encoding or Escaping of Output"
-  },
-  {
    "id": "CVE-2026-140348",
    "vendor": "MervinPraison",
    "product": "PraisonAI",
@@ -2744,6 +2694,24 @@
    "impact": "total",
    "cweId": "CWE-78",
    "cwe": "OS Command Injection"
+  },
+  {
+   "id": "CVE-2026-147791",
+   "vendor": "OpenL Tablets",
+   "product": "OpenL Studio",
+   "name": "OpenL Studio < 7.0.0 Unauthenticated Remote Code Execution via Jakarta EL Injection",
+   "published": "2026-12-09",
+   "kev": null,
+   "epss": 0.02,
+   "percentile": 0.821,
+   "cvss": 9.3,
+   "cvssVersion": "4.0",
+   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+   "exploitation": "poc",
+   "automatable": "yes",
+   "impact": "total",
+   "cweId": "CWE-917",
+   "cwe": "Improper Neutralization of Special Elements used in an Expression Language Statement ('Expression Language Injection')"
   },
   {
    "id": "CVE-2026-147792",
