@@ -1,9 +1,9 @@
 {
- "generatedAt": "2026-12-13T21:30:43Z",
+ "generatedAt": "2026-12-14T13:59:57Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.11",
  "kevCount": 1826,
- "epssDate": "2026-12-13",
+ "epssDate": "2026-12-14",
  "items": [
   {
    "id": "CVE-2023-25914",
@@ -182,28 +182,6 @@
    "cwe": "Improper Resolution of Path Equivalence"
   },
   {
-   "id": "CVE-2026-114713",
-   "vendor": "UnrealIRCd",
-   "product": "UnrealIRCd",
-   "name": "UnrealIRCd Improper Neutralization of Delimiters Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-13",
-    "due": "2026-11-16",
-    "ransomware": false
-   },
-   "epss": 0.102,
-   "percentile": 0.959,
-   "cvss": 8.6,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:H/A:N",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-140",
-   "cwe": "Improper Neutralization of Delimiters"
-  },
-  {
    "id": "CVE-2026-115731",
    "vendor": "Perforce",
    "product": "Puppet Enterprise",
@@ -246,28 +224,6 @@
    "impact": "partial",
    "cweId": "CWE-91",
    "cwe": "XML Injection"
-  },
-  {
-   "id": "CVE-2026-123039",
-   "vendor": "Check Point",
-   "product": "Multiple Products",
-   "name": "Check Point Multiple Products Incorrect Permission Assignment for Critical Resource Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-13",
-    "due": "2026-11-16",
-    "ransomware": false
-   },
-   "epss": 0.033,
-   "percentile": 0.89,
-   "cvss": 7.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-862",
-   "cwe": "Missing Authorization."
   },
   {
    "id": "CVE-2026-123890",
@@ -896,7 +852,7 @@
     "due": "2026-12-03",
     "ransomware": false
    },
-   "epss": 0.553,
+   "epss": 0.532,
    "percentile": 0.991,
    "cvss": 9.3,
    "cvssVersion": "4.0",
@@ -1731,7 +1687,7 @@
    "published": "2026-11-24",
    "kev": null,
    "epss": 0.023,
-   "percentile": 0.844,
+   "percentile": 0.845,
    "cvss": 10.0,
    "cvssVersion": "4.0",
    "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
@@ -1767,7 +1723,7 @@
    "published": "2026-11-24",
    "kev": null,
    "epss": 0.023,
-   "percentile": 0.844,
+   "percentile": 0.845,
    "cvss": 10.0,
    "cvssVersion": "4.0",
    "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
@@ -2541,7 +2497,7 @@
    "published": "2026-12-07",
    "kev": null,
    "epss": 0.031,
-   "percentile": 0.883,
+   "percentile": 0.884,
    "cvss": 10.0,
    "cvssVersion": "4.0",
    "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
@@ -2748,6 +2704,24 @@
    "impact": "total",
    "cweId": "CWE-78",
    "cwe": "OS Command Injection"
+  },
+  {
+   "id": "CVE-2026-151073",
+   "vendor": "D-Link",
+   "product": "DIR-820LW",
+   "name": "D-Link DIR-820LW through 1.01ALB12 OS Command Injection via api_page",
+   "published": "2026-12-13",
+   "kev": null,
+   "epss": 0.102,
+   "percentile": 0.959,
+   "cvss": 9.3,
+   "cvssVersion": "4.0",
+   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+   "exploitation": null,
+   "automatable": null,
+   "impact": null,
+   "cweId": "CWE-78",
+   "cwe": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
   },
   {
    "id": "CVE-2026-22667",
