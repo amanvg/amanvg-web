@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-14T14:44:59.183Z",
+ "generatedAt": "2026-12-15T11:54:30.361Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -726,7 +726,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "7"
+        "displayValue": "8"
        },
        {
         "name": "points",
@@ -838,7 +838,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "19"
+        "displayValue": "17"
        },
        {
         "name": "losses",
@@ -848,12 +848,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "33"
+        "displayValue": "35"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "15"
+        "displayValue": "16"
        },
        {
         "name": "overtimeLosses",
@@ -999,7 +999,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "26"
+        "displayValue": "27"
        },
        {
         "name": "points",
