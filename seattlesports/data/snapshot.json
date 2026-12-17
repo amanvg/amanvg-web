@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-16T05:45:55.835Z",
+ "generatedAt": "2026-12-17T10:25:43.679Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -755,12 +755,12 @@
        {
         "name": "otLosses",
         "abbreviation": "OTL",
-        "displayValue": "7"
+        "displayValue": "8"
        },
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "7"
+        "displayValue": "6"
        },
        {
         "name": "losses",
@@ -770,7 +770,7 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "45"
+        "displayValue": "46"
        },
        {
         "name": "wins",
@@ -780,7 +780,7 @@
        {
         "name": "overtimeLosses",
         "abbreviation": "OTL",
-        "displayValue": "7"
+        "displayValue": "8"
        }
       ]
      },
@@ -799,7 +799,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "17"
+        "displayValue": "15"
        },
        {
         "name": "losses",
@@ -809,12 +809,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "35"
+        "displayValue": "37"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "16"
+        "displayValue": "17"
        },
        {
         "name": "overtimeLosses",
@@ -838,7 +838,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "17"
+        "displayValue": "15"
        },
        {
         "name": "losses",
@@ -848,12 +848,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "35"
+        "displayValue": "37"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "16"
+        "displayValue": "17"
        },
        {
         "name": "overtimeLosses",
@@ -999,7 +999,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "27"
+        "displayValue": "28"
        },
        {
         "name": "points",
