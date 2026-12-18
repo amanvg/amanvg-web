@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-17T22:02:42Z",
+ "generatedAt": "2026-12-18T05:19:20Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.17",
  "kevCount": 1853,
@@ -488,28 +488,6 @@
    "impact": "total",
    "cweId": "CWE-41",
    "cwe": "Improper Resolution of Path Equivalence"
-  },
-  {
-   "id": "CVE-2026-115731",
-   "vendor": "Perforce",
-   "product": "Puppet Enterprise",
-   "name": "Perforce Puppet Enterprise Deserialization of Untrusted Data Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-17",
-    "due": "2026-12-01",
-    "ransomware": false
-   },
-   "epss": 0.123,
-   "percentile": 0.964,
-   "cvss": 9.4,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-502",
-   "cwe": "Deserialization of Untrusted Data"
   },
   {
    "id": "CVE-2026-120017",
@@ -1678,24 +1656,6 @@
    "impact": "total",
    "cweId": "CWE-22",
    "cwe": "Improper Limitation of a Pathname to a Restricted Directory"
-  },
-  {
-   "id": "CVE-2026-114938",
-   "vendor": "Oracle Corporation",
-   "product": "Oracle Java SE",
-   "name": null,
-   "published": "2026-11-17",
-   "kev": null,
-   "epss": 0.72,
-   "percentile": 0.994,
-   "cvss": 8.1,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "none",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-122",
-   "cwe": "Heap-based Buffer Overflow"
   },
   {
    "id": "CVE-2026-115560",
