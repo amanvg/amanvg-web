@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-18T05:19:20Z",
+ "generatedAt": "2026-12-18T12:42:11Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.17",
  "kevCount": 1853,
@@ -3690,42 +3690,6 @@
    "impact": "total",
    "cweId": "CWE-78",
    "cwe": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
-  },
-  {
-   "id": "CVE-2026-95643",
-   "vendor": "Zohocorp",
-   "product": "DDI Central",
-   "name": "Authenticated Command Injection",
-   "published": "2026-11-18",
-   "kev": null,
-   "epss": 0.244,
-   "percentile": 0.98,
-   "cvss": 9.1,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:C/C:H/I:H/A:H",
-   "exploitation": "none",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-78",
-   "cwe": "– Improper Neutralization of Special Elements used in an OS Command"
-  },
-  {
-   "id": "CVE-2026-95645",
-   "vendor": "Zohocorp",
-   "product": "DDI Central",
-   "name": "Authenticated Command Injection",
-   "published": "2026-11-18",
-   "kev": null,
-   "epss": 0.288,
-   "percentile": 0.982,
-   "cvss": 9.1,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:C/C:H/I:H/A:H",
-   "exploitation": "none",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-78",
-   "cwe": "– Improper Neutralization of Special Elements used in an OS Command"
   }
  ]
 }
