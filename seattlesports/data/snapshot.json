@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-18T05:48:04.911Z",
+ "generatedAt": "2026-12-18T12:19:21.979Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -1028,7 +1028,7 @@
    "displayName": "Seattle Sounders FC",
    "schedule": {
     "seasonPhase": {
-     "label": "Western Conference Playoffs - Final",
+     "label": "MLS Cup",
      "cls": "phase-post"
     },
     "lastGame": {
