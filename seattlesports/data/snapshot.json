@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-18T00:25:31.316Z",
+ "generatedAt": "2026-12-18T05:48:04.911Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -98,7 +98,7 @@
       {
        "name": "gamesBehind",
        "abbreviation": "GB",
-       "displayValue": "4"
+       "displayValue": "4.5"
       },
       {
        "name": "losses",
@@ -148,12 +148,12 @@
        {
         "name": "winPercent",
         "abbreviation": "PCT",
-        "displayValue": ".923"
+        "displayValue": ".929"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "12"
+        "displayValue": "13"
        }
       ]
      },
@@ -167,7 +167,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "4"
+        "displayValue": "4.5"
        },
        {
         "name": "losses",
@@ -201,7 +201,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "5"
+        "displayValue": "5.5"
        },
        {
         "name": "losses",
@@ -235,7 +235,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "8"
+        "displayValue": "8.5"
        },
        {
         "name": "losses",
@@ -590,58 +590,21 @@
      "cls": "phase-regular"
     },
     "lastGame": {
-     "date": "2026-12-16T01:00Z",
+     "date": "2026-12-18T00:00Z",
      "competitions": [
       {
        "status": {
         "type": {
          "state": "post",
-         "shortDetail": "Final",
+         "shortDetail": "Final/OT",
          "description": "Final"
         }
        },
        "competitors": [
         {
          "homeAway": "home",
-         "winner": false,
-         "score": "2",
-         "team": {
-          "id": "27",
-          "abbreviation": "NSH",
-          "shortDisplayName": "Predators",
-          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/nsh.png"
-         }
-        },
-        {
-         "homeAway": "away",
          "winner": true,
-         "score": "8",
-         "team": {
-          "id": "124292",
-          "abbreviation": "SEA",
-          "shortDisplayName": "Kraken",
-          "logo": "https://a.espncdn.com/i/teamlogos/nhl/500/sea.png"
-         }
-        }
-       ],
-       "broadcasts": []
-      }
-     ]
-    },
-    "liveGame": {
-     "date": "2026-12-18T00:00Z",
-     "competitions": [
-      {
-       "status": {
-        "type": {
-         "state": "in",
-         "shortDetail": "9:58 - 1st",
-         "description": "In Progress"
-        }
-       },
-       "competitors": [
-        {
-         "homeAway": "home",
+         "score": "4",
          "team": {
           "id": "29",
           "abbreviation": "CBJ",
@@ -651,6 +614,8 @@
         },
         {
          "homeAway": "away",
+         "winner": false,
+         "score": "3",
          "team": {
           "id": "124292",
           "abbreviation": "SEA",
@@ -663,6 +628,7 @@
       }
      ]
     },
+    "liveGame": null,
     "nextGame": {
      "date": "2026-12-19T00:00Z",
      "competitions": [
@@ -710,12 +676,12 @@
       {
        "name": "otLosses",
        "abbreviation": "OTL",
-       "displayValue": "4"
+       "displayValue": "5"
       },
       {
        "name": "gamesBehind",
        "abbreviation": "GB",
-       "displayValue": "18"
+       "displayValue": "19"
       },
       {
        "name": "losses",
@@ -725,7 +691,7 @@
       {
        "name": "points",
        "abbreviation": "PTS",
-       "displayValue": "34"
+       "displayValue": "35"
       },
       {
        "name": "wins",
@@ -735,7 +701,7 @@
       {
        "name": "overtimeLosses",
        "abbreviation": "OTL",
-       "displayValue": "4"
+       "displayValue": "5"
       }
      ]
     },
@@ -765,12 +731,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "52"
+        "displayValue": "54"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "24"
+        "displayValue": "25"
        },
        {
         "name": "overtimeLosses",
@@ -794,7 +760,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "6"
+        "displayValue": "8"
        },
        {
         "name": "losses",
@@ -833,7 +799,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "15"
+        "displayValue": "17"
        },
        {
         "name": "losses",
@@ -872,7 +838,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "15"
+        "displayValue": "17"
        },
        {
         "name": "losses",
@@ -906,12 +872,12 @@
        {
         "name": "otLosses",
         "abbreviation": "OTL",
-        "displayValue": "4"
+        "displayValue": "5"
        },
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "18"
+        "displayValue": "19"
        },
        {
         "name": "losses",
@@ -921,7 +887,7 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "34"
+        "displayValue": "35"
        },
        {
         "name": "wins",
@@ -931,7 +897,7 @@
        {
         "name": "overtimeLosses",
         "abbreviation": "OTL",
-        "displayValue": "4"
+        "displayValue": "5"
        }
       ]
      },
@@ -945,12 +911,12 @@
        {
         "name": "otLosses",
         "abbreviation": "OTL",
-        "displayValue": "3"
+        "displayValue": "4"
        },
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "21"
+        "displayValue": "22"
        },
        {
         "name": "losses",
@@ -960,7 +926,7 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "31"
+        "displayValue": "32"
        },
        {
         "name": "wins",
@@ -970,7 +936,7 @@
        {
         "name": "overtimeLosses",
         "abbreviation": "OTL",
-        "displayValue": "3"
+        "displayValue": "4"
        }
       ]
      },
@@ -999,12 +965,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "28"
+        "displayValue": "30"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "13"
+        "displayValue": "14"
        },
        {
         "name": "overtimeLosses",
@@ -1028,7 +994,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "36"
+        "displayValue": "38"
        },
        {
         "name": "losses",
