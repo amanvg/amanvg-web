@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T06:49:47.593Z",
+ "generatedAt": "2026-12-19T21:02:38.839Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -921,7 +921,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "18"
+        "displayValue": "19"
        },
        {
         "name": "points",
