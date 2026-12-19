@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-18T21:57:32Z",
+ "generatedAt": "2026-12-19T05:08:33Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.18",
  "kevCount": 1861,
@@ -136,28 +136,6 @@
    "impact": "partial",
    "cweId": "CWE-20",
    "cwe": "Improper Input Validation"
-  },
-  {
-   "id": "CVE-2024-10441",
-   "vendor": "Synology",
-   "product": "DiskStation Manager (DSM)",
-   "name": "Synology DiskStation Manager (DSM) Improper Encoding or Escaping of Output Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-18",
-    "due": "2026-11-21",
-    "ransomware": true
-   },
-   "epss": 0.031,
-   "percentile": 0.884,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-116",
-   "cwe": "Improper Encoding or Escaping of Output"
   },
   {
    "id": "CVE-2024-25608",
@@ -1502,28 +1480,6 @@
    "cwe": "Server-Side Request Forgery (SSRF)"
   },
   {
-   "id": "CVE-2026-40217",
-   "vendor": "BerriAI",
-   "product": "LiteLLM",
-   "name": "BerriAI LiteLLM Unprotected Alternate Channel Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-18",
-    "due": "2026-12-02",
-    "ransomware": false
-   },
-   "epss": 0.84,
-   "percentile": 0.997,
-   "cvss": 8.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-420",
-   "cwe": "Unprotected Alternate Channel"
-  },
-  {
    "id": "CVE-2026-41225",
    "vendor": "F5",
    "product": "BIG-IP",
@@ -1698,50 +1654,6 @@
    "impact": "partial",
    "cweId": "CWE-863",
    "cwe": null
-  },
-  {
-   "id": "CVE-2026-90436",
-   "vendor": "Apache",
-   "product": "Axis",
-   "name": "Apache Axis Unsafe Reflection Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-18",
-    "due": "2026-11-21",
-    "ransomware": false
-   },
-   "epss": 0.719,
-   "percentile": 0.994,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-470",
-   "cwe": "Use of Externally-Controlled input to select classes or code ('unsafe reflection')"
-  },
-  {
-   "id": "CVE-2026-90817",
-   "vendor": "Vanderbilt University",
-   "product": "Research Electronic Data Capture (REDCap)",
-   "name": "Vanderbilt University Research Electronic Data Capture (REDCap) Code Injection Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-18",
-    "due": "2026-11-21",
-    "ransomware": false
-   },
-   "epss": 0.376,
-   "percentile": 0.986,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-94",
-   "cwe": "Improper Control of Generation of Code ('Code Injection')"
   },
   {
    "id": "CVE-2017-20292",
