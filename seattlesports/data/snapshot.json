@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-20T04:44:18.993Z",
+ "generatedAt": "2026-12-20T10:39:59.614Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -786,6 +786,45 @@
      },
      {
       "team": {
+       "id": "18",
+       "abbreviation": "SJ",
+       "displayName": "San Jose Sharks"
+      },
+      "stats": [
+       {
+        "name": "otLosses",
+        "abbreviation": "OTL",
+        "displayValue": "3"
+       },
+       {
+        "name": "gamesBehind",
+        "abbreviation": "GB",
+        "displayValue": "17"
+       },
+       {
+        "name": "losses",
+        "abbreviation": "L",
+        "displayValue": "18"
+       },
+       {
+        "name": "points",
+        "abbreviation": "PTS",
+        "displayValue": "39"
+       },
+       {
+        "name": "wins",
+        "abbreviation": "W",
+        "displayValue": "18"
+       },
+       {
+        "name": "overtimeLosses",
+        "abbreviation": "OTL",
+        "displayValue": "3"
+       }
+      ]
+     },
+     {
+      "team": {
        "id": "25",
        "abbreviation": "ANA",
        "displayName": "Anaheim Ducks"
@@ -805,45 +844,6 @@
         "name": "losses",
         "abbreviation": "L",
         "displayValue": "17"
-       },
-       {
-        "name": "points",
-        "abbreviation": "PTS",
-        "displayValue": "37"
-       },
-       {
-        "name": "wins",
-        "abbreviation": "W",
-        "displayValue": "17"
-       },
-       {
-        "name": "overtimeLosses",
-        "abbreviation": "OTL",
-        "displayValue": "3"
-       }
-      ]
-     },
-     {
-      "team": {
-       "id": "18",
-       "abbreviation": "SJ",
-       "displayName": "San Jose Sharks"
-      },
-      "stats": [
-       {
-        "name": "otLosses",
-        "abbreviation": "OTL",
-        "displayValue": "3"
-       },
-       {
-        "name": "gamesBehind",
-        "abbreviation": "GB",
-        "displayValue": "19"
-       },
-       {
-        "name": "losses",
-        "abbreviation": "L",
-        "displayValue": "18"
        },
        {
         "name": "points",
@@ -999,7 +999,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "28"
+        "displayValue": "29"
        },
        {
         "name": "points",
