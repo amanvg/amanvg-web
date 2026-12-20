@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T17:01:26Z",
+ "generatedAt": "2026-12-20T04:57:21Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.18",
  "kevCount": 1861,
@@ -1672,24 +1672,6 @@
    "impact": "total",
    "cweId": "CWE-1392",
    "cwe": "Use of Default Credentials"
-  },
-  {
-   "id": "CVE-2026-114516",
-   "vendor": "ether",
-   "product": "etherpad",
-   "name": "Etherpad: Pre-auth arbitrary file read",
-   "published": "2026-11-19",
-   "kev": null,
-   "epss": 0.039,
-   "percentile": 0.908,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-22",
-   "cwe": "Improper Limitation of a Pathname to a Restricted Directory"
   },
   {
    "id": "CVE-2026-118898",
