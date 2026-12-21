@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-20T21:34:53Z",
+ "generatedAt": "2026-12-21T05:37:14Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.18",
  "kevCount": 1861,
@@ -292,28 +292,6 @@
    "cwe": "Authentication Bypass by Primary Weakness"
   },
   {
-   "id": "CVE-2025-42884",
-   "vendor": "SAP",
-   "product": "NetWeaver",
-   "name": "SAP NetWeaver Improper Neutralization of Special Elements in Data Query Logic Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-20",
-    "due": "2026-11-23",
-    "ransomware": false
-   },
-   "epss": 0.012,
-   "percentile": 0.708,
-   "cvss": 6.5,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "partial",
-   "cweId": "CWE-943",
-   "cwe": "Improper Neutralization of Special Elements in Data Query Logic"
-  },
-  {
    "id": "CVE-2025-4388",
    "vendor": "Liferay",
    "product": "Portal and DXP",
@@ -512,28 +490,6 @@
    "cwe": "XML Injection"
   },
   {
-   "id": "CVE-2026-123890",
-   "vendor": "Broadcom",
-   "product": "VMware vCenter",
-   "name": "VMWare vCenter Authentication Bypass Using an Alternate Path or Channel Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-20",
-    "due": "2026-11-23",
-    "ransomware": false
-   },
-   "epss": 0.138,
-   "percentile": 0.967,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-288",
-   "cwe": "Authentication Bypass Using an Alternate Path or Channel"
-  },
-  {
    "id": "CVE-2026-123903",
    "vendor": "Broadcom",
    "product": "VMware vCenter Server",
@@ -598,28 +554,6 @@
    "impact": "partial",
    "cweId": "CWE-863",
    "cwe": "Incorrect Authorization"
-  },
-  {
-   "id": "CVE-2026-129448",
-   "vendor": "Apache",
-   "product": "Roller",
-   "name": "Apache Roller Deserialization of Untrusted Data Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-20",
-    "due": "2026-11-23",
-    "ransomware": false
-   },
-   "epss": 0.518,
-   "percentile": 0.99,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-502",
-   "cwe": "Deserialization of Untrusted Data"
   },
   {
    "id": "CVE-2026-131524",
@@ -1588,28 +1522,6 @@
    "impact": "total",
    "cweId": "CWE-338",
    "cwe": "Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
-  },
-  {
-   "id": "CVE-2026-76466",
-   "vendor": "Cisco",
-   "product": "Expressway Series",
-   "name": "Cisco Expressway Series Use of Hard-coded Credentials Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-20",
-    "due": "2026-11-23",
-    "ransomware": false
-   },
-   "epss": 0.027,
-   "percentile": 0.867,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-798",
-   "cwe": "Use of Hard-coded Credentials"
   },
   {
    "id": "CVE-2026-86934",
