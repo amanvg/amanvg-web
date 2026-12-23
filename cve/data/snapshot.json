@@ -1,8 +1,8 @@
 {
- "generatedAt": "2026-12-23T13:45:22Z",
+ "generatedAt": "2026-12-23T22:54:35Z",
  "windowDays": 30,
- "kevCatalogVersion": "2026.12.22",
- "kevCount": 1863,
+ "kevCatalogVersion": "2026.12.23",
+ "kevCount": 1867,
  "epssDate": "2026-12-23",
  "items": [
   {
@@ -534,6 +534,28 @@
    "cwe": "Generation of Error Message Containing Sensitive Information"
   },
   {
+   "id": "CVE-2026-125615",
+   "vendor": "Six Apart",
+   "product": "Movable Type",
+   "name": "Six Apart Movable Type OS Command Injection Vulnerability",
+   "published": null,
+   "kev": {
+    "added": "2026-12-23",
+    "due": "2026-12-26",
+    "ransomware": false
+   },
+   "epss": 0.264,
+   "percentile": 0.981,
+   "cvss": 9.8,
+   "cvssVersion": "3.0",
+   "cvssVector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "exploitation": "active",
+   "automatable": "yes",
+   "impact": "total",
+   "cweId": "CWE-78",
+   "cwe": "Improper neutralization of special elements used in an OS command ('OS Command Injection')"
+  },
+  {
    "id": "CVE-2026-129243",
    "vendor": "OSGeo",
    "product": "GeoServer",
@@ -682,7 +704,7 @@
    "cvssVersion": "4.0",
    "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:L/E:A",
    "exploitation": "active",
-   "automatable": "no",
+   "automatable": "yes",
    "impact": "total",
    "cweId": "CWE-184",
    "cwe": "Incomplete list of disallowed inputs"
@@ -1062,6 +1084,28 @@
    "cwe": "Server-Side Request Forgery (SSRF)"
   },
   {
+   "id": "CVE-2026-144980",
+   "vendor": "Six Apart",
+   "product": "Movable Type",
+   "name": "Six Apart Movable Type Observable Discrepancy Vulnerability",
+   "published": null,
+   "kev": {
+    "added": "2026-12-23",
+    "due": "2026-12-26",
+    "ransomware": false
+   },
+   "epss": 0.008,
+   "percentile": 0.572,
+   "cvss": 7.5,
+   "cvssVersion": "3.0",
+   "cvssVector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+   "exploitation": "active",
+   "automatable": "yes",
+   "impact": "partial",
+   "cweId": "CWE-203",
+   "cwe": "Observable discrepancy"
+  },
+  {
    "id": "CVE-2026-145459",
    "vendor": "Apple",
    "product": "iOS and iPadOS",
@@ -1436,6 +1480,50 @@
    "cwe": "Untrusted Search Path"
   },
   {
+   "id": "CVE-2026-156441",
+   "vendor": "Quantum",
+   "product": "CatDV",
+   "name": "Quantum CatDV Server Missing Authentication for Critical Function Vulnerability",
+   "published": null,
+   "kev": {
+    "added": "2026-12-23",
+    "due": "2026-12-26",
+    "ransomware": false
+   },
+   "epss": 0.008,
+   "percentile": 0.591,
+   "cvss": 9.1,
+   "cvssVersion": "3.1",
+   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+   "exploitation": "active",
+   "automatable": "yes",
+   "impact": "total",
+   "cweId": "CWE-306",
+   "cwe": "Missing Authentication for Critical Function"
+  },
+  {
+   "id": "CVE-2026-156442",
+   "vendor": "Quantum",
+   "product": "CatDV",
+   "name": "Quantum CatDV Server Improper Neutralization of Special Elements used in an SQL Command Vulnerability",
+   "published": null,
+   "kev": {
+    "added": "2026-12-23",
+    "due": "2026-12-26",
+    "ransomware": false
+   },
+   "epss": 0.005,
+   "percentile": 0.413,
+   "cvss": 7.7,
+   "cvssVersion": "3.1",
+   "cvssVector": "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:C/C:H/I:H/A:N",
+   "exploitation": "active",
+   "automatable": "no",
+   "impact": "total",
+   "cweId": "CWE-89",
+   "cwe": "Improper Neutralization of Special Elements used in an SQL Command"
+  },
+  {
    "id": "CVE-2026-23871",
    "vendor": "Meta Platforms",
    "product": "WhatsApp",
@@ -1648,6 +1736,24 @@
    "cwe": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
   },
   {
+   "id": "CVE-2021-48010",
+   "vendor": "yibn2008",
+   "product": "find-process",
+   "name": "find-process 1.0.1 before 1.4.5 OS Command Injection via find() pid Argument",
+   "published": "2026-12-22",
+   "kev": null,
+   "epss": 0.028,
+   "percentile": 0.873,
+   "cvss": 9.3,
+   "cvssVersion": "4.0",
+   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+   "exploitation": "poc",
+   "automatable": "yes",
+   "impact": "total",
+   "cweId": "CWE-78",
+   "cwe": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+  },
+  {
    "id": "CVE-2026-118898",
    "vendor": "lasp-lang",
    "product": "partisan",
@@ -1700,24 +1806,6 @@
    "impact": "total",
    "cweId": "CWE-89",
    "cwe": "Improper Neutralization of Special Elements used in an SQL Command"
-  },
-  {
-   "id": "CVE-2026-125615",
-   "vendor": "Six Apart Ltd.",
-   "product": "Movable Type",
-   "name": null,
-   "published": "2026-12-01",
-   "kev": null,
-   "epss": 0.264,
-   "percentile": 0.981,
-   "cvss": 9.8,
-   "cvssVersion": "3.0",
-   "cvssVector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "none",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-78",
-   "cwe": "Improper neutralization of special elements used in an OS command ('OS Command Injection')"
   },
   {
    "id": "CVE-2026-125682",
@@ -1844,24 +1932,6 @@
    "impact": "total",
    "cweId": "CWE-78",
    "cwe": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
-  },
-  {
-   "id": "CVE-2026-135208",
-   "vendor": "kerberos-io",
-   "product": "Kerberos Agent",
-   "name": "Kerberos Agent before 3.14.4 Authentication Bypass via Hard-coded JWT Signing Key",
-   "published": "2026-11-23",
-   "kev": null,
-   "epss": 0.025,
-   "percentile": 0.858,
-   "cvss": 9.3,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-1394",
-   "cwe": "Use of Default Cryptographic Key"
   },
   {
    "id": "CVE-2026-135366",
@@ -3844,6 +3914,24 @@
    "cwe": "OS Command Injection"
   },
   {
+   "id": "CVE-2026-156583",
+   "vendor": "TOTOLINK",
+   "product": "A3700R",
+   "name": "TOTOLINK A3700R cstecgi.cgi setStaticDhcpRules os command injection",
+   "published": "2026-12-22",
+   "kev": null,
+   "epss": 0.042,
+   "percentile": 0.915,
+   "cvss": 9.4,
+   "cvssVersion": "4.0",
+   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
+   "exploitation": "poc",
+   "automatable": "no",
+   "impact": "total",
+   "cweId": "CWE-78",
+   "cwe": "OS Command Injection"
+  },
+  {
    "id": "CVE-2026-156588",
    "vendor": "TRENDnet",
    "product": "TEW-751DR",
@@ -3880,6 +3968,24 @@
    "cwe": "OS Command Injection"
   },
   {
+   "id": "CVE-2026-156591",
+   "vendor": "D-Link",
+   "product": "DCS-1100",
+   "name": "D-Link DCS-1100/DCS-1130L Web infMain.sh doIt os command injection",
+   "published": "2026-12-22",
+   "kev": null,
+   "epss": 0.029,
+   "percentile": 0.875,
+   "cvss": 9.4,
+   "cvssVersion": "4.0",
+   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
+   "exploitation": "poc",
+   "automatable": "no",
+   "impact": "total",
+   "cweId": "CWE-78",
+   "cwe": "OS Command Injection"
+  },
+  {
    "id": "CVE-2026-156603",
    "vendor": "TOTOLINK",
    "product": "X6000R",
@@ -3888,6 +3994,24 @@
    "kev": null,
    "epss": 0.031,
    "percentile": 0.887,
+   "cvss": 10.0,
+   "cvssVersion": "4.0",
+   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
+   "exploitation": "poc",
+   "automatable": "yes",
+   "impact": "total",
+   "cweId": "CWE-78",
+   "cwe": "OS Command Injection"
+  },
+  {
+   "id": "CVE-2026-156901",
+   "vendor": "GL.iNet",
+   "product": "GL-MT3000",
+   "name": "GL.iNet RMQ1 AstroWarp astrowarp.lua commands.astrowarp.virtual_ip_info os command injection",
+   "published": "2026-12-22",
+   "kev": null,
+   "epss": 0.026,
+   "percentile": 0.863,
    "cvss": 10.0,
    "cvssVersion": "4.0",
    "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
