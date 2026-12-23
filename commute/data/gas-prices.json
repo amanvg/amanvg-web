@@ -1,25 +1,25 @@
 {
-  "asOf": "2026-12-22",
-  "fetchedAt": "2026-12-22T18:52:01Z",
+  "asOf": "2026-12-23",
+  "fetchedAt": "2026-12-23T18:45:19Z",
   "source": "AAA Gas Prices (gasprices.aaa.com)",
   "states": {
     "AK": {
-      "diesel": 5.41,
-      "premium": 4.32,
+      "diesel": 5.39,
+      "premium": 4.31,
       "regular": 3.87
     },
     "AL": {
-      "diesel": 4.78,
-      "premium": 3.92,
-      "regular": 3.03
+      "diesel": 4.77,
+      "premium": 3.97,
+      "regular": 3.04
     },
     "AR": {
-      "diesel": 4.51,
-      "premium": 3.81,
+      "diesel": 4.48,
+      "premium": 3.79,
       "regular": 2.92
     },
     "AZ": {
-      "diesel": 5.1,
+      "diesel": 5.08,
       "premium": 4.22,
       "regular": 3.52
     },
@@ -29,234 +29,234 @@
       "regular": 5.14
     },
     "CO": {
-      "diesel": 4.48,
-      "premium": 3.81,
-      "regular": 3.1
+      "diesel": 4.47,
+      "premium": 3.87,
+      "regular": 3.14
     },
     "CT": {
-      "diesel": 5.63,
-      "premium": 4.61,
-      "regular": 3.49
+      "diesel": 5.61,
+      "premium": 4.63,
+      "regular": 3.48
     },
     "DC": {
-      "diesel": 6.0,
-      "premium": 4.86,
-      "regular": 3.83
+      "diesel": 6.04,
+      "premium": 4.84,
+      "regular": 3.81
     },
     "DE": {
-      "diesel": 5.32,
-      "premium": 4.11,
-      "regular": 3.2
+      "diesel": 5.3,
+      "premium": 4.1,
+      "regular": 3.17
     },
     "FL": {
-      "diesel": 5.01,
-      "premium": 4.06,
-      "regular": 3.25
+      "diesel": 5.0,
+      "premium": 4.1,
+      "regular": 3.28
     },
     "GA": {
       "diesel": 4.58,
-      "premium": 3.77,
+      "premium": 3.78,
       "regular": 2.85
     },
     "HI": {
-      "diesel": 7.14,
-      "premium": 6.07,
-      "regular": 5.51
+      "diesel": 7.13,
+      "premium": 6.05,
+      "regular": 5.49
     },
     "IA": {
-      "diesel": 4.4,
+      "diesel": 4.39,
       "premium": 3.74,
-      "regular": 2.85
+      "regular": 2.84
     },
     "ID": {
-      "diesel": 4.87,
-      "premium": 3.73,
-      "regular": 3.17
+      "diesel": 4.84,
+      "premium": 3.74,
+      "regular": 3.18
     },
     "IL": {
-      "diesel": 5.01,
-      "premium": 4.73,
-      "regular": 3.55
+      "diesel": 4.99,
+      "premium": 4.72,
+      "regular": 3.54
     },
     "IN": {
-      "diesel": 5.14,
-      "premium": 4.56,
-      "regular": 3.43
+      "diesel": 5.11,
+      "premium": 4.54,
+      "regular": 3.4
     },
     "KS": {
-      "diesel": 4.3,
+      "diesel": 4.29,
       "premium": 3.69,
-      "regular": 2.97
+      "regular": 2.96
     },
     "KY": {
       "diesel": 4.72,
-      "premium": 4.0,
-      "regular": 2.97
+      "premium": 4.05,
+      "regular": 3.02
     },
     "LA": {
       "diesel": 4.66,
-      "premium": 3.89,
-      "regular": 2.98
+      "premium": 3.95,
+      "regular": 3.01
     },
     "MA": {
-      "diesel": 5.45,
-      "premium": 4.47,
+      "diesel": 5.44,
+      "premium": 4.49,
       "regular": 3.39
     },
     "MD": {
-      "diesel": 5.34,
+      "diesel": 5.32,
       "premium": 4.17,
-      "regular": 3.26
+      "regular": 3.24
     },
     "ME": {
       "diesel": 5.43,
-      "premium": 4.41,
+      "premium": 4.39,
       "regular": 3.36
     },
     "MI": {
-      "diesel": 5.05,
-      "premium": 4.7,
-      "regular": 3.46
+      "diesel": 5.04,
+      "premium": 4.76,
+      "regular": 3.53
     },
     "MN": {
-      "diesel": 4.65,
-      "premium": 4.04,
-      "regular": 3.04
+      "diesel": 4.63,
+      "premium": 4.1,
+      "regular": 3.08
     },
     "MO": {
-      "diesel": 4.4,
+      "diesel": 4.38,
       "premium": 3.68,
       "regular": 2.94
     },
     "MS": {
       "diesel": 4.64,
-      "premium": 3.94,
-      "regular": 3.06
+      "premium": 3.96,
+      "regular": 3.07
     },
     "MT": {
-      "diesel": 4.51,
-      "premium": 3.97,
+      "diesel": 4.5,
+      "premium": 3.96,
       "regular": 3.28
     },
     "NC": {
-      "diesel": 4.81,
-      "premium": 4.04,
-      "regular": 3.15
+      "diesel": 4.8,
+      "premium": 4.07,
+      "regular": 3.18
     },
     "ND": {
-      "diesel": 4.64,
+      "diesel": 4.63,
       "premium": 3.78,
-      "regular": 3.04
+      "regular": 3.05
     },
     "NE": {
-      "diesel": 4.47,
-      "premium": 3.87,
-      "regular": 3.1
+      "diesel": 4.46,
+      "premium": 3.86,
+      "regular": 3.09
     },
     "NH": {
-      "diesel": 5.36,
+      "diesel": 5.34,
       "premium": 4.42,
-      "regular": 3.35
+      "regular": 3.34
     },
     "NJ": {
-      "diesel": 5.23,
-      "premium": 4.36,
-      "regular": 3.41
+      "diesel": 5.21,
+      "premium": 4.35,
+      "regular": 3.4
     },
     "NM": {
-      "diesel": 4.62,
-      "premium": 3.95,
-      "regular": 3.19
+      "diesel": 4.6,
+      "premium": 4.05,
+      "regular": 3.27
     },
     "NV": {
-      "diesel": 5.77,
-      "premium": 4.85,
-      "regular": 4.24
+      "diesel": 5.74,
+      "premium": 4.87,
+      "regular": 4.23
     },
     "NY": {
-      "diesel": 5.76,
-      "premium": 4.59,
-      "regular": 3.61
+      "diesel": 5.74,
+      "premium": 4.58,
+      "regular": 3.6
     },
     "OH": {
-      "diesel": 4.8,
-      "premium": 3.9,
-      "regular": 2.79
+      "diesel": 4.77,
+      "premium": 3.96,
+      "regular": 2.89
     },
     "OK": {
-      "diesel": 4.12,
-      "premium": 3.54,
-      "regular": 2.81
+      "diesel": 4.13,
+      "premium": 3.61,
+      "regular": 2.87
     },
     "OR": {
-      "diesel": 5.54,
+      "diesel": 5.51,
       "premium": 4.29,
       "regular": 3.75
     },
     "PA": {
-      "diesel": 5.77,
+      "diesel": 5.76,
       "premium": 4.52,
-      "regular": 3.63
+      "regular": 3.62
     },
     "RI": {
-      "diesel": 5.28,
-      "premium": 4.45,
+      "diesel": 5.27,
+      "premium": 4.44,
       "regular": 3.33
     },
     "SC": {
-      "diesel": 4.57,
-      "premium": 3.94,
-      "regular": 3.07
+      "diesel": 4.56,
+      "premium": 3.96,
+      "regular": 3.09
     },
     "SD": {
-      "diesel": 4.39,
-      "premium": 3.8,
-      "regular": 3.02
+      "diesel": 4.43,
+      "premium": 3.82,
+      "regular": 3.05
     },
     "TN": {
-      "diesel": 4.77,
-      "premium": 3.92,
-      "regular": 3.0
-    },
-    "TX": {
-      "diesel": 4.44,
-      "premium": 3.84,
-      "regular": 2.94
-    },
-    "UT": {
-      "diesel": 4.82,
-      "premium": 3.66,
-      "regular": 3.14
-    },
-    "VA": {
-      "diesel": 5.4,
-      "premium": 4.21,
-      "regular": 3.29
-    },
-    "VT": {
-      "diesel": 5.37,
-      "premium": 4.64,
-      "regular": 3.57
-    },
-    "WA": {
-      "diesel": 5.97,
-      "premium": 4.67,
-      "regular": 4.12
-    },
-    "WI": {
-      "diesel": 4.7,
-      "premium": 4.15,
+      "diesel": 4.75,
+      "premium": 3.91,
       "regular": 2.98
     },
-    "WV": {
-      "diesel": 5.39,
-      "premium": 4.15,
+    "TX": {
+      "diesel": 4.42,
+      "premium": 3.87,
+      "regular": 2.96
+    },
+    "UT": {
+      "diesel": 4.79,
+      "premium": 3.69,
+      "regular": 3.16
+    },
+    "VA": {
+      "diesel": 5.37,
+      "premium": 4.21,
       "regular": 3.28
     },
+    "VT": {
+      "diesel": 5.34,
+      "premium": 4.62,
+      "regular": 3.56
+    },
+    "WA": {
+      "diesel": 5.96,
+      "premium": 4.68,
+      "regular": 4.11
+    },
+    "WI": {
+      "diesel": 4.68,
+      "premium": 4.14,
+      "regular": 2.97
+    },
+    "WV": {
+      "diesel": 5.36,
+      "premium": 4.13,
+      "regular": 3.26
+    },
     "WY": {
-      "diesel": 4.86,
-      "premium": 3.81,
-      "regular": 3.24
+      "diesel": 4.84,
+      "premium": 3.83,
+      "regular": 3.27
     }
   }
 }
