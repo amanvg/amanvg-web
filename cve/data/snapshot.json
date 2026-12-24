@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-23T22:54:35Z",
+ "generatedAt": "2026-12-24T06:00:18Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.23",
  "kevCount": 1867,
@@ -840,50 +840,6 @@
    "impact": "total",
    "cweId": "CWE-287",
    "cwe": "Improper Authentication"
-  },
-  {
-   "id": "CVE-2026-133968",
-   "vendor": "Project MONAI",
-   "product": "MONAI Label",
-   "name": "Project MONAI MONAI Label Path Traversal Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-23",
-    "due": "2026-11-26",
-    "ransomware": false
-   },
-   "epss": 0.782,
-   "percentile": 0.996,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-24",
-   "cwe": "Path Traversal: '../filedir'"
-  },
-  {
-   "id": "CVE-2026-134624",
-   "vendor": "N-able",
-   "product": "MailAssure",
-   "name": "N-able MailAssure (SpamExperts) Server-Side Request Forgery (SSRF) Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-23",
-    "due": "2026-11-26",
-    "ransomware": false
-   },
-   "epss": 0.019,
-   "percentile": 0.805,
-   "cvss": 9.3,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:H/VA:N/SC:H/SI:H/SA:N",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-918",
-   "cwe": "Server-Side Request Forgery (SSRF)"
   },
   {
    "id": "CVE-2026-136716",
@@ -1788,24 +1744,6 @@
    "impact": "total",
    "cweId": "CWE-306",
    "cwe": "– Missing Authentication for Critical Function"
-  },
-  {
-   "id": "CVE-2026-124283",
-   "vendor": "ash-project",
-   "product": "ash",
-   "name": "Code execution and SQL injection via struct-wrapped values in a forged keyset pagination cursor in Ash",
-   "published": "2026-11-24",
-   "kev": null,
-   "epss": 0.049,
-   "percentile": 0.926,
-   "cvss": 8.9,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H",
-   "exploitation": "poc",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-89",
-   "cwe": "Improper Neutralization of Special Elements used in an SQL Command"
   },
   {
    "id": "CVE-2026-125682",
