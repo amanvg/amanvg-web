@@ -131,7 +131,7 @@ struct DecodeCacheInner {
     inflight: tokio::sync::Mutex<HashMap<String, Arc<DecodeInFlight>>>,
 }
 
-const MAX_DECODED: usize = 6;
+const MAX_DECODED: usize = 16;
 
 #[derive(Debug)]
 struct DecodeInFlight {
@@ -247,7 +247,7 @@ impl DecodeCache {
 /// in [`Fetcher`](crate::fetch::Fetcher) and [`DecodeCache`]) so a
 /// cancelled client request cannot orphan it.
 ///
-/// Rendering is also bounded by a semaphore (CPU cores, 4..=8): the
+/// Rendering is also bounded by a semaphore (CPU cores, 4..=16): the
 /// warmers and foreground handlers all render through here, and
 /// unbounded `spawn_blocking` work starved the tiles the user was
 /// actually looking at.
@@ -280,7 +280,7 @@ impl Default for RenderFlights {
 impl RenderFlights {
     pub fn new() -> Self {
         let capacity = std::thread::available_parallelism()
-            .map(|n| n.get().clamp(4, 8))
+            .map(|n| n.get().clamp(4, 16))
             .unwrap_or(4);
         Self {
             inner: Arc::new(RenderFlightsInner {

@@ -5,7 +5,7 @@ import './style.css'
 import { listFrames, listRadars, nearestRadar, type Frame, type Radar } from './api'
 import { PRODUCT_SCALES, scaleGradient, scalePosition, type ProductId } from './colorbar'
 import { FrameLoader } from './frame-loading'
-import { TilePrefetcher, type LatLonBounds, type TileCoord } from './tile-prefetch'
+import { TilePrefetcher, tilesForView, type LatLonBounds, type TileCoord } from './tile-prefetch'
 
 const FRAME_SOURCE = 'radar-frame'
 const FRAME_LAYER = 'radar-frame-layer'
@@ -339,7 +339,12 @@ function showFrame(i: number, announce = true) {
       east: bounds.getEast(),
       north: bounds.getNorth(),
     }
-    if (prefetcher.isFrameWarmed(frame, view, map.getZoom(), tileUrl)) {
+    // No viewport tiles for this frame (view off the sweep's extent):
+    // the placeholder would be the only thing drawn, so hide any
+    // stale one instead of paying a whole-frame render for it.
+    if (tilesForView(frame, view, map.getZoom()).length === 0) {
+      hidePlaceholder()
+    } else if (prefetcher.isFrameWarmed(frame, view, map.getZoom(), tileUrl)) {
       hidePlaceholder()
     } else {
       showPlaceholder(frame)

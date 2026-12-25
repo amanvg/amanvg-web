@@ -7,8 +7,3 @@
 1. Prominently show the station, actual scan elevation, scan age, update time, and scan mode (when available) so the displayed Tilt 1 frame is always identifiable.
 2. Improve map readability for town names, roads, and the dBZ legend, using RadarScope's Tilt 1 view as the readability reference.
 3. Compare echo fidelity against RadarScope at the same station and scan time before treating Tilt 1 reflectivity as matching.
-
-## Performance: 24 h load & playback
-
-1. Make loading a long frame history faster by fetching its daily listings together and reusing recent listings.
-2. Mark the displayed frames as stale while a refresh of the current radar is in flight so a slow refresh never looks like fresh data.

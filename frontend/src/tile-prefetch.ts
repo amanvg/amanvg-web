@@ -102,10 +102,13 @@ export const MAX_PREFETCH_CONCURRENCY = 4
 /// entire history is scavenging, not urgency: what the user sees
 /// next is the current viewport × the next few frames in the
 /// direction of travel. Near batches may use all 4 slots; preload
-/// work may only ever use 2, so a cold station's ~90 s whole-window
+/// work may only ever use 3, so a cold station's whole-window
 /// pass never starves the frame on screen (or the near frames
 /// about to replace it) of a connection or a backend decode.
-export const MAX_PRELOAD_CONCURRENCY = 2
+/// 3 (not 2) still leaves the pump's total cap of 4 with a free
+/// browser connection for MapLibre's foreground tiles when the
+/// near queue is empty.
+export const MAX_PRELOAD_CONCURRENCY = 3
 
 export type TileResponse = { arrayBuffer(): Promise<unknown> }
 export type TileFetch = (url: string, signal: AbortSignal) => Promise<TileResponse>
