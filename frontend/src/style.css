@@ -25,6 +25,26 @@ button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: wait; }
 
 #map { flex: 1; min-height: 0; }
+
+/* On-map radar-station buttons (RadarScope-style): map-anchored pills
+   for sites in the current viewport. Active site is highlighted. */
+.radar-btn {
+  display: flex; align-items: center; gap: 0.3rem;
+  font: inherit; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em;
+  padding: 0.2rem 0.45rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(15, 23, 42, 0.82); color: #f8fafc;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); white-space: nowrap;
+}
+.radar-btn:hover { background: rgba(30, 41, 59, 0.95); }
+.radar-btn.active {
+  background: #e11d48; border-color: #fff; color: #fff;
+  box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.45), 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.radar-btn .station-status { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #94a3b8; flex: none; }
+.radar-btn .station-status.online { background: #22c55e; }
+.radar-btn .station-status.stale { background: #f59e0b; }
+.radar-btn .station-status.offline { background: #ef4444; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
 
 #status {

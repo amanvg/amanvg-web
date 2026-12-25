@@ -22,6 +22,7 @@ const mapEl = $('#map')
 const productSelect = $<HTMLSelectElement>('#product-select')
 const radarSelect = $<HTMLSelectElement>('#radar-select')
 const radarSearch = $<HTMLInputElement>('#radar-search')
+const stationsBtn = $<HTMLButtonElement>('#toggle-stations')
 const locateBtn = $<HTMLButtonElement>('#locate')
 const playBtn = $<HTMLButtonElement>('#play')
 const prevBtn = $<HTMLButtonElement>('#prev')
@@ -64,6 +65,8 @@ let playing = false
 let timer: ReturnType<typeof setInterval> | null = null
 let map: maplibregl.Map | null = null
 let currentTiles: string | null = null
+let stationsVisible = false
+const stationMarkers = new Map<string, maplibregl.Marker>()
 
 /// Slippy-tile template for `frame` (product + radar + time are baked
 /// in; MapLibre substitutes {z}/{x}/{y}).
@@ -102,6 +105,44 @@ function restoreOverlays() {
   if (frames.length) {
     currentTiles = null
     showFrame(index)
+  }
+  refreshStationButtons()
+}
+
+/// On-map radar-station buttons (RadarScope's "Show/Hide Radar
+/// Buttons" next to "Use My Location"): one map-anchored button per
+/// site in the current viewport. Additive to the dropdown/search —
+/// those still own deep-linking and keyboard use. Clicking a button
+/// selects that radar and flies to it. The active site is highlighted.
+/// Status dots use /api/radars `status` ("unknown" unless probed),
+/// so no expensive liveness probe is run just to show the buttons.
+function refreshStationButtons() {
+  for (const marker of stationMarkers.values()) marker.remove()
+  stationMarkers.clear()
+  if (!map || !stationsVisible) return
+  const bounds = map.getBounds()
+  for (const radar of radars) {
+    if (radar.lon < bounds.getWest() || radar.lon > bounds.getEast() ||
+        radar.lat < bounds.getSouth() || radar.lat > bounds.getNorth()) continue
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'radar-btn'
+    el.dataset.radarId = radar.id
+    el.title = `${radar.id} — ${radar.name}`
+    el.setAttribute('aria-label', `Select radar ${radar.id}, ${radar.name}`)
+    const dot = document.createElement('span')
+    dot.className = `station-status ${radar.status}`
+    el.append(dot, radar.id)
+    el.addEventListener('click', () => selectRadar(radar.id))
+    stationMarkers.set(radar.id, new maplibregl.Marker({ element: el, anchor: 'center' })
+      .setLngLat([radar.lon, radar.lat]).addTo(map))
+  }
+  updateStationButtonsActive()
+}
+
+function updateStationButtonsActive() {
+  for (const [id, marker] of stationMarkers) {
+    marker.getElement().classList.toggle('active', id === radarSelect.value)
   }
 }
 
@@ -188,7 +229,22 @@ function setPlaying(value: boolean) {
   }
 }
 
+let framesRequest: string | null = null
 async function loadFrames(radarId: string, keepLatest = true) {
+  // Coalesce: a cold first load can take a while, and the 2-minute
+  // refresh tick (or a re-select) must not fire a duplicate request
+  // for the same site/product/window while one is in flight.
+  const requestKey = `${radarId}|${product}|${windowHours}`
+  if (framesRequest === requestKey) return
+  framesRequest = requestKey
+  try {
+    await loadFramesInner(radarId, keepLatest)
+  } finally {
+    if (framesRequest === requestKey) framesRequest = null
+  }
+}
+
+async function loadFramesInner(radarId: string, keepLatest = true) {
   setStatus(`Loading ${product} frames for ${radarId}…`)
   try {
     const next = await listFrames(radarId, product, { hours: windowHours })
@@ -220,6 +276,7 @@ function selectRadar(id: string, fly = true) {
   history.replaceState(null, '', `${location.pathname}?${params}`)
   if (fly && map) map.flyTo({ center: [radar.lon, radar.lat], zoom: 6, essential: true })
   setRadarMarker(radar)
+  updateStationButtonsActive()
   loadFrames(id)
 }
 
@@ -252,6 +309,8 @@ async function init() {
   })
   map.addControl(new maplibregl.NavigationControl(), 'top-right')
   map.addControl(new maplibregl.ScaleControl(), 'bottom-right')
+  // Station buttons are viewport-culled; re-derive them as the view pans/zooms.
+  map.on('moveend', () => { if (stationsVisible) refreshStationButtons() })
   let initialLoad = true
   map.on('style.load', () => {
     // First load: position on the requested radar and fetch frames.
@@ -290,6 +349,12 @@ async function init() {
       const r = radars.find((x) => x.id === opt.value)
       opt.hidden = !!q && !opt.value.includes(q) && !(r?.name.toUpperCase().includes(q) ?? false)
     }
+  })
+  stationsBtn.addEventListener('click', () => {
+    stationsVisible = !stationsVisible
+    stationsBtn.setAttribute('aria-pressed', String(stationsVisible))
+    stationsBtn.textContent = stationsVisible ? 'Hide radar buttons' : 'Show radar buttons'
+    refreshStationButtons()
   })
   locateBtn.addEventListener('click', () => {
     if (!navigator.geolocation) {

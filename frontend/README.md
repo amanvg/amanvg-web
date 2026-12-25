@@ -45,7 +45,3 @@ builds only): the app shell is cached network-first with offline
 fallback, `/api/radars` is stale-while-revalidate, and immutable
 `/tiles/*` + `/api/frame.png` renders are cache-first. Icons in
 `public/icons/` are generated (stdlib-only Python, no external assets).
-
-## Not yet
-
-Dual-pol, MRMS composite. Those are vertical slices on top of this shell.

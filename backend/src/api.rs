@@ -313,29 +313,44 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
         return api_error(StatusCode::NOT_FOUND, "unknown radar site");
     };
 
-    // Resolve exact per-volume bounds in parallel (decode-only, cached);
-    // a volume that fails to decode falls back to the nominal extent
-    // rather than failing the whole listing.
-    // Bounded: a 24 h window is ~290 scans, and unbounded parallel
-    // decode would flood upstream / memory on a cold cache. Cached
-    // bounds short-circuit before any fetch, so warm refreshes stay cheap.
-    let semaphore = Arc::new(tokio::sync::Semaphore::new(8));
-    let mut handles = Vec::with_capacity(scans.len());
+    // Exact bounds only when already cached. Decoding every volume in
+    // the window just to place bounds blocked the whole listing for
+    // ~a minute on a cold cache (a 24 h window is ~250 scans of ~4 MB),
+    // even though the tile path never reads `bounds`. Uncached scans
+    // get the nominal extent now and are warmed in the background;
+    // the next listing for the site then reports exact bounds.
+    let mut bounds_iter = Vec::with_capacity(scans.len());
+    let mut uncached = Vec::new();
     for scan in &scans {
+        match cached_bounds(&state.frame_cache, &scan.site, &scan.time, product) {
+            Some(bounds) => bounds_iter.push(bounds),
+            None => {
+                bounds_iter.push(fallback);
+                uncached.push(scan.clone());
+            }
+        }
+    }
+    if !uncached.is_empty() {
         let fetcher = state.fetcher.clone();
         let frame_cache = state.frame_cache.clone();
-        let semaphore = Arc::clone(&semaphore);
-        let scan = scan.clone();
-        handles.push(tokio::spawn(async move {
-            let _permit = semaphore.acquire_owned().await.ok();
-            exact_bounds(&fetcher, &frame_cache, &scan, product)
-                .await
-                .unwrap_or(fallback)
-        }));
-    }
-    let mut bounds_iter = Vec::with_capacity(handles.len());
-    for handle in handles {
-        bounds_iter.push(handle.await.unwrap_or(fallback));
+        tokio::spawn(async move {
+            let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
+            let mut handles = Vec::with_capacity(uncached.len());
+            for scan in uncached {
+                let fetcher = fetcher.clone();
+                let frame_cache = frame_cache.clone();
+                let semaphore = Arc::clone(&semaphore);
+                handles.push(tokio::spawn(async move {
+                    let _permit = semaphore.acquire_owned().await.ok();
+                    // Re-checks the cache, so duplicates from overlapping
+                    // listings short-circuit instead of re-decoding.
+                    let _ = exact_bounds(&fetcher, &frame_cache, &scan, product).await;
+                }));
+            }
+            for handle in handles {
+                let _ = handle.await;
+            }
+        });
     }
 
     let frames: Vec<FrameDto> = scans
