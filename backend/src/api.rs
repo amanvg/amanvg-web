@@ -36,7 +36,7 @@ use crate::cache::DiskCache;
 use crate::fetch::Fetcher;
 use nexrad::model::data::Product;
 
-use crate::render::{frame_bounds, render_product, Bounds};
+use crate::render::{frame_bounds, render_product, render_tile, Bounds, TILE_SIZE};
 use crate::sources::{fetch_scan, list_scans, validate_site, ScanRef};
 
 /// Shared service state.
@@ -55,6 +55,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/radars", get(list_radars))
         .route("/api/frames", get(list_frames))
         .route("/api/frame.png", get(frame_png))
+        .route("/tiles/{product}/{radar}/{z}/{x}/{*tail}", get(tile_png))
         .with_state(Arc::new(state))
 }
 
@@ -420,6 +421,134 @@ async fn frame_png(
     // without a decode of its own.
     store_bounds(&state.frame_cache, &site, &frame.time, product, &frame.bounds);
     frame_response(frame.png, &etag, &frame.time)
+}
+
+/// Deterministic cache key for a rendered tile.
+pub fn tile_cache_key(
+    site: &str,
+    time: &DateTime<Utc>,
+    product: Product,
+    z: u32,
+    x: u32,
+    y: u32,
+) -> String {
+    format!(
+        "radard://tile?product={}&radar={site}&time={}&z={z}&x={x}&y={y}",
+        product.as_str(),
+        time.to_rfc3339()
+    )
+}
+
+#[derive(Debug, Deserialize)]
+struct TileQuery {
+    time: Option<String>,
+}
+
+/// `GET /tiles/{product}/{radar}/{z}/{x}/{y}.png?time=…` — one
+/// 256×256 slippy-map tile rendered natively from the volume's lowest
+/// tilt for `product`. Tiles are immutable by (product, radar, time,
+/// z, x, y) and disk-cached, like whole-frame PNGs.
+async fn tile_png(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Query(q): Query<TileQuery>,
+    axum::extract::Path((product_raw, radar, z, x, tail)): axum::extract::Path<(
+        String, String, u32, u32, String,
+    )>,
+) -> Response {
+    // axum 0.8 has no `{y}.png` suffix params, so the last segment
+    // arrives as "{y}.png" through the wildcard and is parsed here.
+    let Some(y_raw) = tail.strip_suffix(".png") else {
+        return api_error(StatusCode::BAD_REQUEST, "tile URL must end in .png");
+    };
+    let Ok(y) = y_raw.parse::<u32>() else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            &format!("tile y coordinate is not a number: {y_raw}"),
+        );
+    };
+    let Some(product) = parse_product(Some(product_raw.as_str())) else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "only product=reflectivity or velocity is supported",
+        );
+    };
+    let site = match validate_site(&radar) {
+        Ok(s) => s,
+        Err(e) => return api_error(StatusCode::BAD_REQUEST, &e.to_string()),
+    };
+    let Some(time_raw) = q.time.as_deref() else {
+        return api_error(StatusCode::BAD_REQUEST, "time query parameter is required");
+    };
+    let Some(time) = parse_time(time_raw) else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "time must be RFC 3339, e.g. 2026-12-25T00:03:21Z",
+        );
+    };
+    if crate::render::tile_extent(z, x, y).is_none() {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            &format!(
+                "tile {z}/{x}/{y} out of range (z <= {})",
+                crate::render::MAX_TILE_ZOOM
+            ),
+        );
+    }
+
+    let key = tile_cache_key(&site, &time, product, z, x, y);
+    let etag = frame_etag(&key);
+    if let Some(if_none_match) = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+    {
+        if if_none_match.trim() == etag || if_none_match.contains(&etag) {
+            return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+        }
+    }
+    if let Some(meta) = state.frame_cache.meta(&key) {
+        if let Ok(png) = state.frame_cache.read_body(&key) {
+            let _ = meta;
+            return frame_response(png, &etag, &time);
+        }
+    }
+
+    let scans = match list_scans(&state.fetcher, &site, time.date_naive()).await {
+        Ok(s) => s,
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    };
+    let Some(scan) = scans.into_iter().find(|s| s.time == time) else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            &format!("no {site} volume at {time}"),
+        );
+    };
+    let fetched = match fetch_scan(&state.fetcher, &scan).await {
+        Ok(f) => f,
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    };
+    let site = site.clone();
+    let bytes = fetched.bytes;
+    let tile = match tokio::task::spawn_blocking(move || {
+        render_tile(&bytes, &site, product, z, x, y)
+    })
+    .await
+    {
+        Ok(Ok(tile)) => tile,
+        Ok(Err(e)) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    };
+    debug_assert_eq!((tile.width, tile.height), (TILE_SIZE, TILE_SIZE));
+    let _ = state.frame_cache.store(
+        &key,
+        &tile.png,
+        Some(&etag),
+        Some(&http_date(&tile.time)),
+        Some("image/png"),
+    );
+    // The tile's own extent is not the sweep's; only warm the bounds
+    // cache from whole-frame renders, not tiles.
+    frame_response(tile.png, &etag, &tile.time)
 }
 
 fn frame_response(png: Vec<u8>, etag: &str, time: &DateTime<Utc>) -> Response {

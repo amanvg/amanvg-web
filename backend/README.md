@@ -40,7 +40,7 @@ backend/
     fetch.rs      Fetcher: the good-citizen flow above (Source provenance)
     sources.rs    Level II adapter: S3 ListBucket parsing, ScanRef,
                   latest-scan lookup, per-source TTLs
-    render.rs     nexrad decode → lowest-tilt product → georeferenced PNG
+    render.rs     nexrad decode → lowest-tilt product → PNG / slippy tiles
     api.rs        axum service: /api/radars, /api/frames, /api/frame.png
     main.rs       CLI: fetch|info|clear|scans|render|serve
   tests/
@@ -106,4 +106,4 @@ GET /api/frame.png?radar=KDDC&time=…Z      # georeferenced PNG (1024px)
 `../frontend` — MapLibre + OSM overlay for `/api/frame.png` (bounds from
 `/api/frames`), reflectivity colorbar matching this crate's render scale,
 time loop over `/api/frames`, radar picker via `/api/radars?lat=&lon=`.
-Next, in vertical slices: composite, slippy tiles, MRMS spike. (See `../docs/roadmap.md`.)
+Next, in vertical slices: composite, MRMS spike. (See `../docs/roadmap.md`.)

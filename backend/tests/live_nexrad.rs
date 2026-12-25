@@ -69,6 +69,73 @@ async fn live_list_fetch_render_kddc() {
 
 #[tokio::test]
 #[ignore = "live network test: cargo test --test live_nexrad -- --ignored"]
+async fn live_api_tiles() {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    let root = live_cache("tiles");
+    let fetcher = Fetcher::new(DiskCache::at(root.join("cache")).unwrap()).unwrap();
+    let app = api::app(fetcher, DiskCache::at(root.join("frames")).unwrap());
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/frames?radar=KDDC&limit=1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let frames: serde_json::Value =
+        serde_json::from_slice(&axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap())
+            .unwrap();
+    let time = frames[0]["time"].as_str().unwrap().to_string();
+
+    // Tile containing KDDC (~37.76, -100.01) at z=6: x=14, y=24.
+    for product in ["reflectivity", "velocity"] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/tiles/{product}/KDDC/6/14/24.png?time={time}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{product} tile");
+        assert_eq!(resp.headers()["content-type"], "image/png");
+        let png = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        assert!(png.starts_with(b"\x89PNG"), "{product} tile not a PNG");
+        // 256x256 header check.
+        assert_eq!(
+            (u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap())),
+            (256, 256),
+            "{product} tile dimensions"
+        );
+    }
+
+    // A tile far outside coverage (NW quadrant at z=1) is a transparent
+    // PNG, not an error.
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/tiles/reflectivity/KDDC/1/0/0.png?time={time}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let png = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    assert!(png.starts_with(b"\x89PNG"));
+}
+
+#[tokio::test]
+#[ignore = "live network test: cargo test --test live_nexrad -- --ignored"]
 async fn live_api_frames_then_frame_png() {
     use axum::body::Body;
     use axum::http::{Request, StatusCode};

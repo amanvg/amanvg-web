@@ -1011,6 +1011,7 @@ dependencies = [
  "clap",
  "hex",
  "nexrad",
+ "png",
  "reqwest",
  "serde",
  "serde_json",

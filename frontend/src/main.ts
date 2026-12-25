@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl'
 import type { FeatureCollection } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './style.css'
-import { frameImageUrl, listFrames, listRadars, nearestRadar, type Frame, type Radar } from './api'
+import { listFrames, listRadars, nearestRadar, type Frame, type Radar } from './api'
 import { PRODUCT_SCALES, scaleGradient, scalePosition, type ProductId } from './colorbar'
 
 const FRAME_SOURCE = 'radar-frame'
@@ -59,22 +59,17 @@ let index = 0
 let playing = false
 let timer: ReturnType<typeof setInterval> | null = null
 let map: maplibregl.Map | null = null
-let currentUrl: string | null = null
-const preloaded = new Set<string>()
+let currentTiles: string | null = null
+
+/// Slippy-tile template for `frame` (product + radar + time are baked
+/// in; MapLibre substitutes {z}/{x}/{y}).
+function tileTemplate(frame: Frame): string {
+  return `${import.meta.env.VITE_API_BASE ?? ''}/tiles/${frame.product}/${frame.radar}/{z}/{x}/{y}.png?time=${encodeURIComponent(frame.time)}`
+}
 
 function setStatus(msg: string | null) {
   statusEl.hidden = !msg
   if (msg) statusEl.textContent = msg
-}
-
-function boundsCoordinates(f: Frame): [[number, number], [number, number], [number, number], [number, number]] {
-  const { west, south, east, north } = f.bounds
-  return [
-    [west, south],
-    [east, south],
-    [east, north],
-    [west, north],
-  ]
 }
 
 function setRadarMarker(radar: Radar) {
@@ -111,7 +106,7 @@ function showFrame(i: number, announce = true) {
   if (frames.length === 0) return
   index = Math.max(0, Math.min(i, frames.length - 1))
   const frame = frames[index]
-  const url = frameImageUrl(frame)
+  const template = tileTemplate(frame)
   scrub.value = String(index)
   scrub.max = String(frames.length - 1)
   frameCount.textContent = `${index + 1} / ${frames.length}`
@@ -120,16 +115,19 @@ function showFrame(i: number, announce = true) {
     `${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} local` +
     ` · ${when.toISOString().replace('T', ' ').replace(/:\d\dZ$/, ' UTC')}` +
     (index === frames.length - 1 ? ' · LATEST' : '')
-  if (announce && map && currentUrl !== url) {
-    currentUrl = url
-    const source = map.getSource(FRAME_SOURCE) as maplibregl.ImageSource | undefined
+  if (announce && map && currentTiles !== template) {
+    currentTiles = template
+    const source = map.getSource(FRAME_SOURCE) as maplibregl.RasterTileSource | undefined
     if (source) {
-      source.updateImage({ url, coordinates: boundsCoordinates(frame) })
+      source.setTiles([template])
+      map.triggerRepaint()
     } else {
       map.addSource(FRAME_SOURCE, {
-        type: 'image',
-        url,
-        coordinates: boundsCoordinates(frame),
+        type: 'raster',
+        tiles: [template],
+        tileSize: 256,
+        minzoom: 0,
+        maxzoom: 19,
       })
       map.addLayer({
         id: FRAME_LAYER,
@@ -137,17 +135,6 @@ function showFrame(i: number, announce = true) {
         source: FRAME_SOURCE,
         paint: { 'raster-opacity': Number(opacity.value), 'raster-resampling': 'linear' },
       })
-    }
-    // Warm the neighbours so stepping/playing doesn't flash a stale frame.
-    for (const j of [index - 1, index + 1]) {
-      if (frames[j]) {
-        const u = frameImageUrl(frames[j])
-        if (!preloaded.has(u)) {
-          preloaded.add(u)
-          const img = new Image()
-          img.src = u
-        }
-      }
     }
   }
 }
@@ -176,7 +163,7 @@ async function loadFrames(radarId: string, keepLatest = true) {
     const keepIndex = prevTime ? next.findIndex((f) => f.time === prevTime) : -1
     showFrame(keepLatest && keepIndex === -1 ? next.length - 1 : Math.max(0, keepIndex), false)
     // Re-show with the image update (showFrame above skipped it).
-    currentUrl = null
+    currentTiles = null
     showFrame(index)
     if (wasPlaying) setPlaying(true)
     setStatus(null)
@@ -255,7 +242,7 @@ async function init() {
     history.replaceState(null, '', `${location.pathname}?${params}`)
     renderLegend(product)
     setPlaying(false)
-    currentUrl = null // force a fresh image update for the new product
+    currentTiles = null // force a fresh tile template for the new product
     if (radarSelect.value) loadFrames(radarSelect.value)
   })
   radarSearch.addEventListener('input', () => {

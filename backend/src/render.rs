@@ -12,7 +12,7 @@
 use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, Utc};
 use nexrad::model::data::Product;
-use nexrad::model::geo::{GeoExtent, RadarCoordinateSystem};
+use nexrad::model::geo::{GeoExtent, GeoPoint, RadarCoordinateSystem};
 use nexrad::render::{default_scale, render_sweep, Color, RenderOptions};
 use serde::{Deserialize, Serialize};
 
@@ -174,4 +174,141 @@ pub fn render_velocity(bytes: &[u8], site: &str, size: u32) -> Result<Frame> {
 pub fn frame_bounds(bytes: &[u8], site: &str, product: Product) -> Result<Bounds> {
     let scan = nexrad::load(bytes.to_vec()).context("decoding Level II volume")?;
     Ok(Bounds::from(lowest_field(&scan, site, product)?.extent))
+}
+
+/// Tile edge length in pixels (XYZ slippy-map convention).
+pub const TILE_SIZE: u32 = 256;
+/// Deepest zoom served: finer than this, tiles are mostly empty
+/// background and the render cost stops paying for itself.
+pub const MAX_TILE_ZOOM: u32 = 19;
+
+/// Geographic extent of slippy-map tile `{z}/{x}/{y}` in Web Mercator
+/// (EPSG:3857) bounds, or `None` if `x`/`y` fall outside the `2^z`
+/// grid. `y` grows southward, as in the XYZ scheme.
+pub fn tile_extent(z: u32, x: u32, y: u32) -> Option<GeoExtent> {
+    if z > MAX_TILE_ZOOM {
+        return None;
+    }
+    let n = 1u32.checked_shl(z)? as f64;
+    if x >= n as u32 || y >= n as u32 {
+        return None;
+    }
+    let lon = |tx: f64| tx / n * 360.0 - 180.0;
+    let lat = |ty: f64| {
+        (f64::sinh(std::f64::consts::PI * (1.0 - 2.0 * ty / n))).atan().to_degrees()
+    };
+    Some(GeoExtent {
+        min: GeoPoint {
+            latitude: lat((y + 1) as f64),
+            longitude: lon(x as f64),
+        },
+        max: GeoPoint {
+            latitude: lat(y as f64),
+            longitude: lon((x + 1) as f64),
+        },
+    })
+}
+
+fn transparent_tile_png() -> Vec<u8> {
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, TILE_SIZE, TILE_SIZE);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().expect("PNG header");
+    writer
+        .write_image_data(&vec![0u8; (TILE_SIZE * TILE_SIZE * 4) as usize])
+        .expect("PNG data");
+    writer.finish().expect("PNG finish");
+    png
+}
+
+/// Render slippy-map tile `{z}/{x}/{y}` for the lowest tilt carrying
+/// `product`, directly from the sweep data (not cropped from a whole-
+/// sweep PNG), so zoomed tiles stay at native resolution.
+///
+/// Tiles with no overlap with the sweep's extent return a fully
+/// transparent PNG. `Frame.bounds` is the tile's own extent.
+pub fn render_tile(
+    bytes: &[u8],
+    site: &str,
+    product: Product,
+    z: u32,
+    x: u32,
+    y: u32,
+) -> Result<Frame> {
+    let extent = tile_extent(z, x, y).ok_or_else(|| anyhow!("tile {z}/{x}/{y} out of range"))?;
+    let scan = nexrad::load(bytes.to_vec()).context("decoding Level II volume")?;
+    let lowest = lowest_field(&scan, site, product)?;
+    let bounds = Bounds::from(extent);
+
+    // No overlap with the sweep's coverage: nothing to draw.
+    let overlaps = extent.min.longitude < lowest.extent.max.longitude
+        && extent.max.longitude > lowest.extent.min.longitude
+        && extent.min.latitude < lowest.extent.max.latitude
+        && extent.max.latitude > lowest.extent.min.latitude;
+    if !overlaps {
+        return Ok(Frame {
+            png: transparent_tile_png(),
+            time: lowest.time,
+            bounds,
+            elevation_degrees: lowest.sweep.elevation_angle_degrees(),
+            width: TILE_SIZE,
+            height: TILE_SIZE,
+        });
+    }
+
+    let options = RenderOptions::new(TILE_SIZE, TILE_SIZE)
+        .with_background(Color::TRANSPARENT)
+        .with_coord_system(lowest.coord_system)
+        .with_extent(extent);
+    let result =
+        render_sweep(&lowest.field, &default_scale(product), &options).context("rendering tile")?;
+    let mut png = Vec::new();
+    result.write_png(&mut png).context("encoding PNG")?;
+    Ok(Frame {
+        png,
+        time: lowest.time,
+        bounds,
+        elevation_degrees: lowest.sweep.elevation_angle_degrees(),
+        width: result.width(),
+        height: result.height(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tile_zero_covers_the_world() {
+        let extent = tile_extent(0, 0, 0).unwrap();
+        assert!((extent.min.longitude - (-180.0)).abs() < 1e-9);
+        assert!((extent.max.longitude - 180.0).abs() < 1e-9);
+        // Web Mercator cuts off at ~85.0511°.
+        assert!((extent.max.latitude - 85.05112878).abs() < 1e-6);
+        assert!((extent.min.latitude + 85.05112878).abs() < 1e-6);
+    }
+
+    #[test]
+    fn tile_one_corners() {
+        // NW quadrant: west of 0°, north of the equator.
+        let nw = tile_extent(1, 0, 0).unwrap();
+        assert!((nw.min.longitude + 180.0).abs() < 1e-9);
+        assert!((nw.max.longitude).abs() < 1e-9);
+        assert!((nw.min.latitude).abs() < 1e-9);
+        assert!((nw.max.latitude - 85.05112878).abs() < 1e-6);
+        // SE quadrant.
+        let se = tile_extent(1, 1, 1).unwrap();
+        assert!((se.min.longitude).abs() < 1e-9);
+        assert!((se.max.longitude - 180.0).abs() < 1e-9);
+        assert!((se.max.latitude).abs() < 1e-9);
+    }
+
+    #[test]
+    fn tile_out_of_range_is_none() {
+        assert!(tile_extent(MAX_TILE_ZOOM + 1, 0, 0).is_none());
+        assert!(tile_extent(2, 4, 0).is_none());
+        assert!(tile_extent(2, 0, 4).is_none());
+        assert!(tile_extent(2, 3, 3).is_some());
+    }
 }

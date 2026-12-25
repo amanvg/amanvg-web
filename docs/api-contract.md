@@ -1,4 +1,4 @@
-# API contract (implemented 2026-12-25 for reflectivity + velocity; evolves)
+# API contract (implemented 2026-12-25: reflectivity + velocity, frames and tiles; evolves)
 
 ```
 GET /api/radars
@@ -15,7 +15,12 @@ GET /api/frame.png?product=reflectivity&radar=KDDC&time=2026-12-25T04:53:00Z
      (?size=256..2048). Immutable: ETag / Last-Modified, 304 on
      conditional requests; rendered PNGs are disk-cached.
 
-# later: GET /tiles/{product}/{z}/{x}/{y}.png  (slippy tiles for infinite zoom)
+GET /tiles/{product}/{radar}/{z}/{x}/{y}.png?time=2026-12-25T04:53:00Z
+  -> image/png, 256x256 slippy tile rendered natively from the volume's
+     lowest tilt for `product` (not cropped from a whole-sweep PNG),
+     z 0..19. Tiles outside the sweep's extent are fully transparent.
+     Immutable by (product, radar, time, z, x, y); disk-cached,
+     ETag/Last-Modified conditional requests.
 ```
 
 Caching: frames are immutable, keyed by (product, radar, time); ETag/Last-Modified; raw source data disk-cached; conditional GETs to upstream (be a good citizen — ETag/If-Modified-Since, no hammering).

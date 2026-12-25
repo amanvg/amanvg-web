@@ -108,6 +108,40 @@ async fn frames_validates_inputs_without_network() {
 }
 
 #[tokio::test]
+async fn tiles_validate_inputs_without_network() {
+    let (app, _root) = test_app();
+    // Missing time.
+    assert_eq!(get(&app, "/tiles/reflectivity/KDDC/6/14/24.png").await.0, StatusCode::BAD_REQUEST);
+    // Unknown product / radar.
+    assert_eq!(
+        get(&app, "/tiles/spectrum_width/KDDC/6/14/24.png?time=2026-12-25T00:03:21Z").await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        get(&app, "/tiles/reflectivity/XXXX/6/14/24.png?time=2026-12-25T00:03:21Z").await.0,
+        StatusCode::BAD_REQUEST
+    );
+    // Zoom too deep, x/y off the 2^z grid, non-.png tail.
+    assert_eq!(
+        get(&app, "/tiles/reflectivity/KDDC/20/14/24.png?time=2026-12-25T00:03:21Z").await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        get(&app, "/tiles/reflectivity/KDDC/2/4/0.png?time=2026-12-25T00:03:21Z").await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        get(&app, "/tiles/reflectivity/KDDC/6/14/24?time=2026-12-25T00:03:21Z").await.0,
+        StatusCode::BAD_REQUEST
+    );
+    // Bad time.
+    assert_eq!(
+        get(&app, "/tiles/reflectivity/KDDC/6/14/24.png?time=nope").await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
 async fn frame_png_validates_inputs_without_network() {
     let (app, _root) = test_app();
     assert_eq!(get(&app, "/api/frame.png").await.0, StatusCode::BAD_REQUEST);

@@ -23,8 +23,9 @@ returned by `/api/frames` are rebased onto it.
 
 ## What it does (MVP, `docs/mvp-scope.md`)
 
-- OSM basemap with the backend's georeferenced PNG placed by the exact
-  per-sweep `bounds` from `/api/frames`.
+- OSM basemap with slippy tiles from `/tiles/{product}/{radar}/{z}/{x}/{y}.png`
+  (rendered natively per tile, so zoom stays sharp); `/api/frames` gives
+  the frame list and exact bounds.
 - Time loop over the last 10 volumes: play/pause, step, scrubber, speed,
   auto-refresh every 2 min (keeps the selected UTC time if it still exists).
 - Radar picker from `/api/radars`, text search, and ◎ Nearest via geolocation
@@ -35,5 +36,5 @@ returned by `/api/frames` are rebased onto it.
 
 ## Not yet
 
-Dual-pol, slippy tiles, MRMS composite, PWA manifest + offline
+Dual-pol, MRMS composite, PWA manifest + offline
 shell, dark basemap. Those are vertical slices on top of this shell.

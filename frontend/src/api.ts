@@ -62,8 +62,3 @@ export async function listFrames(
     .map((f) => ({ ...f, url: `${BASE}${f.url}` }))
     .reverse()
 }
-
-export function frameImageUrl(frame: Frame, size = 1024): string {
-  const sep = frame.url.includes('?') ? '&' : '?'
-  return `${frame.url}${sep}size=${size}`
-}

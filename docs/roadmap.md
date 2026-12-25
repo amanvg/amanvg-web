@@ -21,9 +21,9 @@ vertical slices before new data sources.
    rejecting anything but `reflectivity`). Generalize `render.rs` /
    `api.rs` to `Product::Velocity`, add a product switcher + diverging
    velocity colorbar in the frontend. No new data source.
-4. **Slippy tiles.** `GET /tiles/{product}/{z}/{x}/{y}.png` (see
-   `docs/api-contract.md`). Depends on #2 (tiles must be georeferenced
-   exactly); needs per-tile rendering, not just whole-sweep PNGs.
+4. **Slippy tiles.** ✅ Done — `GET /tiles/{product}/{radar}/{z}/{x}/{y}.png?time=…`
+   rendered natively per tile (no cropping), cached per tile; frontend
+   now uses a raster-tile source instead of one whole-sweep image.
 5. **MRMS composite (Track B).** Dedicated GRIB2.gz decoding spike
    (Lambert projection + packing; NOAA ImageServer export returns 400).
    See `docs/data-tracks.md`. Higher risk than #3/#4 — do not start
