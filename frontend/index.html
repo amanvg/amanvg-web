@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Radar — NEXRAD Reflectivity</title>
+  </head>
+  <body>
+    <div id="app">
+      <header id="toolbar">
+        <div class="brand">📡 <strong>radar</strong> <span class="muted">reflectivity · lowest tilt</span></div>
+        <div class="controls">
+          <input id="radar-search" type="text" placeholder="Search radar…" autocomplete="off" />
+          <select id="radar-select" aria-label="Radar site"></select>
+          <button id="locate" type="button" title="Nearest radar to my location">◎ Nearest</button>
+        </div>
+      </header>
+
+      <main id="map" role="application" aria-label="Radar map"></main>
+
+      <div id="status" role="alert" hidden></div>
+
+      <footer id="player">
+        <div class="transport">
+          <button id="prev" type="button" aria-label="Previous frame">‹</button>
+          <button id="play" type="button" aria-label="Play loop">▶ Play</button>
+          <button id="next" type="button" aria-label="Next frame">›</button>
+          <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Frame" />
+          <span id="frame-count">– / –</span>
+          <label>Speed
+            <select id="speed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+          </label>
+          <label>Opacity
+            <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.85" />
+          </label>
+        </div>
+        <div id="time-label">—</div>
+        <div id="legend" aria-label="Reflectivity legend, decibels">
+          <div id="colorbar"></div>
+          <div id="colorbar-ticks"></div>
+          <span class="legend-label">Reflectivity (dBZ)</span>
+        </div>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

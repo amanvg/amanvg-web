@@ -99,9 +99,9 @@ GET /api/frame.png?radar=KDDC&time=…Z      # georeferenced PNG (1024px)
 - No single-flight / request coalescing; no size caps or eviction beyond
   manual `prune()` / `clear`.
 
-## Next: the frontend
+## Frontend (shipped 2026-12-25)
 
-MapLibre + OSM overlay for `/api/frame.png` (bounds from `/api/frames`),
-NWS colorbar legend, time loop over `/api/frames`, radar picker via
-`/api/radars?lat=&lon=`. Then, in vertical slices: velocity, composite,
-slippy tiles, MRMS spike.
+`../frontend` — MapLibre + OSM overlay for `/api/frame.png` (bounds from
+`/api/frames`), reflectivity colorbar matching this crate's render scale,
+time loop over `/api/frames`, radar picker via `/api/radars?lat=&lon=`.
+Next, in vertical slices: velocity, composite, slippy tiles, MRMS spike.
