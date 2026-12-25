@@ -295,6 +295,13 @@ fn transparent_tile_png() -> Vec<u8> {
     png
 }
 
+/// Decode one Level II volume. Callers serving many tiles for the same
+/// volume should decode once and reuse the [`Scan`] via
+/// [`render_tile_from_scan`] instead of decoding per tile.
+pub fn load_scan(bytes: Vec<u8>) -> Result<nexrad::model::data::Scan> {
+    nexrad::load(bytes).context("decoding Level II volume")
+}
+
 /// Render slippy-map tile `{z}/{x}/{y}` for the lowest tilt carrying
 /// `product`, directly from the sweep data (not cropped from a whole-
 /// sweep PNG), so zoomed tiles stay at native resolution.
@@ -309,8 +316,20 @@ pub fn render_tile(
     x: u32,
     y: u32,
 ) -> Result<Frame> {
+    render_tile_from_scan(&load_scan(bytes.to_vec())?, site, product, z, x, y)
+}
+
+/// [`render_tile`] from an already-decoded scan, so a burst of tile
+/// requests for one volume decodes it once and only renders per tile.
+pub fn render_tile_from_scan(
+    scan: &nexrad::model::data::Scan,
+    site: &str,
+    product: Product,
+    z: u32,
+    x: u32,
+    y: u32,
+) -> Result<Frame> {
     let extent = tile_extent(z, x, y).ok_or_else(|| anyhow!("tile {z}/{x}/{y} out of range"))?;
-    let scan = nexrad::load(bytes.to_vec()).context("decoding Level II volume")?;
     let lowest = lowest_field(&scan, site, product)?;
     let bounds = Bounds::from(extent);
 

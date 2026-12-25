@@ -17,10 +17,10 @@
 //! the site's nominal 230 km coverage extent is only a fallback when a
 //! volume cannot be decoded.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use anyhow::Context;
+use anyhow::{anyhow, Context};
 use axum::{
     extract::{Query, State},
     http::{header, StatusCode},
@@ -36,7 +36,9 @@ use crate::cache::DiskCache;
 use crate::fetch::Fetcher;
 use nexrad::model::data::Product;
 
-use crate::render::{frame_bounds, render_product, render_tile, Bounds, TILE_SIZE};
+use crate::render::{
+    frame_bounds, load_scan, render_product, render_tile_from_scan, Bounds, TILE_SIZE,
+};
 use crate::sources::{fetch_scan, latest_scan, list_scans, validate_site, ScanRef};
 
 /// Shared service state.
@@ -47,6 +49,109 @@ pub struct AppState {
     /// URL string (see [`frame_cache_key`]). Kept separate from the raw-data
     /// cache so frame eviction never touches upstream bodies.
     pub frame_cache: DiskCache,
+    /// Decoded-volume cache shared across tile requests (see
+    /// [`DecodeCache`]).
+    pub decoded: DecodeCache,
+}
+
+/// Decoded Level II volumes, shared by all tile requests for the same
+/// volume. A frame is ~10-100 tiles and each used to decode the whole
+/// ~4 MB volume independently (0.3 s each in release); the decode now
+/// happens once per volume and only the 256x256 render is per tile.
+/// Bounded (most recent [`MAX_DECODED`] volumes) because a decoded
+/// scan is far larger than its raw bytes. Single-flight, like
+/// [`Fetcher`](crate::fetch::Fetcher): a burst of tiles for one
+/// uncached volume triggers one fetch + decode, not one per tile.
+#[derive(Clone, Default)]
+pub struct DecodeCache {
+    inner: Arc<DecodeCacheInner>,
+}
+
+#[derive(Debug, Default)]
+struct DecodeCacheInner {
+    entries: tokio::sync::Mutex<HashMap<String, Arc<nexrad::model::data::Scan>>>,
+    order: tokio::sync::Mutex<VecDeque<String>>,
+    inflight: tokio::sync::Mutex<HashMap<String, Arc<DecodeInFlight>>>,
+}
+
+const MAX_DECODED: usize = 6;
+
+#[derive(Debug)]
+struct DecodeInFlight {
+    result: tokio::sync::Mutex<Option<Arc<Result<Arc<nexrad::model::data::Scan>, String>>>>,
+    done: tokio::sync::Notify,
+}
+
+impl DecodeCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    async fn get(
+        &self,
+        fetcher: &Fetcher,
+        scan: &ScanRef,
+    ) -> anyhow::Result<Arc<nexrad::model::data::Scan>> {
+        let inner = &*self.inner;
+        let key = format!("{}|{}", scan.site, scan.time.to_rfc3339());
+        {
+            let guard = inner.inflight.lock().await;
+            if let Some(existing) = guard.get(&key) {
+                let existing = Arc::clone(existing);
+                drop(guard);
+                loop {
+                    if let Some(result) = existing.result.lock().await.clone() {
+                        return result.as_ref().clone().map_err(anyhow::Error::msg);
+                    }
+                    existing.done.notified().await;
+                }
+            }
+            let hit = inner.entries.lock().await.get(&key).cloned();
+            if let Some(hit) = hit {
+                let mut order = inner.order.lock().await;
+                if let Some(pos) = order.iter().position(|k| k == &key) {
+                    order.remove(pos);
+                }
+                order.push_back(key);
+                return Ok(hit);
+            }
+        }
+        let flight = Arc::new(DecodeInFlight {
+            result: tokio::sync::Mutex::new(None),
+            done: tokio::sync::Notify::new(),
+        });
+        inner.inflight.lock().await.insert(key.clone(), Arc::clone(&flight));
+        let result: anyhow::Result<Arc<nexrad::model::data::Scan>> = async {
+            let fetched = fetch_scan(fetcher, scan).await?;
+            let decoded = tokio::task::spawn_blocking(move || load_scan(fetched.bytes.to_vec()))
+                .await
+                .map_err(|e| anyhow!("decode task failed: {e}"))??;
+            let decoded = Arc::new(decoded);
+            {
+                let mut entries = inner.entries.lock().await;
+                let mut order = inner.order.lock().await;
+                entries.insert(key.clone(), Arc::clone(&decoded));
+                order.push_back(key.clone());
+                while entries.len() > MAX_DECODED {
+                    if let Some(oldest) = order.pop_front() {
+                        entries.remove(&oldest);
+                    } else {
+                        break;
+                    }
+                }
+            }
+            Ok(decoded)
+        }
+        .await;
+        let shared: Arc<Result<Arc<nexrad::model::data::Scan>, String>> = match &result {
+            Ok(scan) => Arc::new(Ok(Arc::clone(scan))),
+            Err(e) => Arc::new(Err(e.to_string())),
+        };
+        *flight.result.lock().await = Some(shared);
+        inner.inflight.lock().await.remove(&key);
+        flight.done.notify_waiters();
+        result
+    }
 }
 
 pub fn router(state: AppState) -> Router {
@@ -693,15 +798,17 @@ async fn tile_png(
             &format!("no {site} volume at {time}"),
         );
     };
-    let fetched = match fetch_scan(&state.fetcher, &scan).await {
-        Ok(f) => f,
+    // Decode once per volume (shared with the other tiles of this
+    // frame); only the 256x256 render below is per tile.
+    let decoded = match state.decoded.get(&state.fetcher, &scan).await {
+        Ok(d) => d,
         Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
     let site = site.clone();
-    let bytes = fetched.bytes;
-    let tile =
-        match tokio::task::spawn_blocking(move || render_tile(&bytes, &site, product, z, x, y))
-            .await
+    let tile = match tokio::task::spawn_blocking(move || {
+        render_tile_from_scan(&decoded, &site, product, z, x, y)
+    })
+    .await
         {
             Ok(Ok(tile)) => tile,
             Ok(Err(e)) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
@@ -749,6 +856,7 @@ pub fn app(fetcher: Fetcher, frame_cache: DiskCache) -> Router {
     router(AppState {
         fetcher,
         frame_cache,
+        decoded: DecodeCache::new(),
     })
 }
 
