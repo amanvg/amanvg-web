@@ -27,8 +27,8 @@ const SPEEDS: Record<string, number> = { '0.5': 2400, '1': 1200, '2': 600, '4': 
 const PREFETCH_DIRECTION = 4
 const PREFETCH_OPPOSITE = 1
 // Loop length, RadarScope-style: the display is the most recent 40
-// volumes, whatever lookback the window selector asks for. The
-// 24 h window used to return ~207 frames, which is what made a
+// volumes from a fixed 24 h lookback. The 24 h window used to
+// return ~207 frames, which is what made a
 // station switch feel like warming a day of weather; 40 frames is
 // ~3 h at a 5-minute scan rate and keeps preload, scrubbing and
 // the backend warm all bounded by the same number.
@@ -51,7 +51,6 @@ const prevBtn = $<HTMLButtonElement>('#prev')
 const nextBtn = $<HTMLButtonElement>('#next')
 const scrub = $<HTMLInputElement>('#scrub')
 const speedSel = $<HTMLSelectElement>('#speed')
-const windowSelect = $<HTMLSelectElement>('#window-select')
 const opacity = $<HTMLInputElement>('#opacity')
 const timeLabel = $('#time-label')
 const frameCount = $('#frame-count')
@@ -80,9 +79,9 @@ function renderLegend(product: ProductId) {
 
 let product: ProductId =
   new URLSearchParams(location.search).get('product') === 'velocity' ? 'velocity' : 'reflectivity'
-let windowHours: number = [1, 6, 24].includes(Number(new URLSearchParams(location.search).get('hours')))
-  ? Number(new URLSearchParams(location.search).get('hours'))
-  : 24
+// Fixed lookback for frame listings and backend warming. (Was a
+// user-selectable 1 h / 6 h / 24 h control; removed, 24 h kept.)
+const WINDOW_HOURS = 24
 let radars: Radar[] = []
 let frames: Frame[] = []
 let index = 0
@@ -189,7 +188,7 @@ const WARM_DEFER_MS = 20_000
 function warmBackendFrames(radarId: string) {
   const base = import.meta.env.VITE_API_BASE ?? ''
   void fetch(
-    `${base}/api/warm?radar=${encodeURIComponent(radarId)}&product=${encodeURIComponent(product)}&hours=${windowHours}&limit=${MAX_LOOP_FRAMES}&size=512`,
+    `${base}/api/warm?radar=${encodeURIComponent(radarId)}&product=${encodeURIComponent(product)}&hours=${WINDOW_HOURS}&limit=${MAX_LOOP_FRAMES}&size=512`,
   ).catch(() => { /* warming is a best-effort cache fill */ })
 }
 
@@ -508,7 +507,7 @@ function handleFrameLoadError(key: string, err: Error) {
 }
 
 function loadFrames(radarId: string) {
-  void frameLoader.load(`${radarId}|${product}|${windowHours}`)
+  void frameLoader.load(`${radarId}|${product}|${WINDOW_HOURS}`)
 }
 
 function selectRadar(id: string, fly = true) {
@@ -530,7 +529,6 @@ function selectRadar(id: string, fly = true) {
 
 async function init() {
   productSelect.value = product
-  windowSelect.value = String(windowHours)
   renderLegend(product)
   const initial = new URLSearchParams(location.search).get('radar') ?? 'KDDC'
   try {
@@ -575,15 +573,6 @@ async function init() {
     restoreOverlays()
   })
 
-  windowSelect.addEventListener('change', () => {
-    windowHours = Number(windowSelect.value)
-    const params = new URLSearchParams(location.search)
-    params.set('hours', String(windowHours))
-    history.replaceState(null, '', `${location.pathname}?${params}`)
-    setPlaying(false)
-    currentTiles = null
-    if (radarSelect.value) loadFrames(radarSelect.value)
-  })
   radarSelect.addEventListener('change', () => selectRadar(radarSelect.value))
   productSelect.addEventListener('change', () => {
     product = productSelect.value as ProductId
