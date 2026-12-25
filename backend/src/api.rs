@@ -17,7 +17,7 @@
 //! the site's nominal 230 km coverage extent is only a fallback when a
 //! volume cannot be decoded.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context};
@@ -37,7 +37,7 @@ use crate::fetch::Fetcher;
 use nexrad::model::data::Product;
 
 use crate::render::{
-    frame_bounds, load_scan, render_product, render_tile_from_scan, Bounds, TILE_SIZE,
+    frame_bounds, load_scan, render_frame_from_scan, render_tile_from_scan, Bounds, TILE_SIZE,
 };
 use crate::sources::{fetch_scan, latest_scan, list_scans, validate_site, ScanRef};
 
@@ -52,6 +52,10 @@ pub struct AppState {
     /// Decoded-volume cache shared across tile requests (see
     /// [`DecodeCache`]).
     pub decoded: DecodeCache,
+    /// Warm runs in flight, keyed by `radar|product|hours|size`, so a
+    /// repeated `/api/warm` for the same window joins the running
+    /// warm instead of starting a second one.
+    pub warming: Arc<tokio::sync::Mutex<HashSet<String>>>,
 }
 
 /// Decoded Level II volumes, shared by all tile requests for the same
@@ -178,6 +182,7 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .route("/api/radars", get(list_radars))
         .route("/api/frames", get(list_frames))
+        .route("/api/warm", get(warm_frames))
         .route("/api/frame.png", get(frame_png))
         .route("/tiles/{product}/{radar}/{z}/{x}/{*tail}", get(tile_png))
         .with_state(Arc::new(state))
@@ -400,23 +405,10 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
 
     let now = Utc::now();
     let scans = if let Some(hours) = hours {
-        let end = now;
-        let start = end - chrono::Duration::hours(hours as i64);
-        // Every UTC date the window touches (1..=3 for hours <= 72).
-        let mut dates = Vec::new();
-        let mut date = start.date_naive();
-        while date <= end.date_naive() {
-            dates.push(date);
-            date = date.succ_opt().unwrap_or(date);
+        match collect_window(&state.fetcher, &site, hours, limit).await {
+            Ok(s) => s,
+            Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
         }
-        let mut all = Vec::new();
-        for date in dates {
-            match list_scans(&state.fetcher, &site, date).await {
-                Ok(s) => all.extend(s),
-                Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-            }
-        }
-        window_scans(all, start, end, limit)
     } else {
         let today = now.date_naive();
         let mut scans = match list_scans(&state.fetcher, &site, today).await {
@@ -454,6 +446,12 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
             }
         }
     }
+    // Only the newest few uncached scans: `window_scans` returns
+    // newest first, and playback starts at the latest frame, so
+    // warming the whole 24 h window (~250 decodes) only stole CPU
+    // from foreground tile renders and left bounds for older frames
+    // unwarmed by the time playback reached them anyway.
+    let uncached: Vec<_> = uncached.into_iter().take(MAX_WARM_SCANS).collect();
     if !uncached.is_empty() {
         let fetcher = state.fetcher.clone();
         let frame_cache = state.frame_cache.clone();
@@ -498,6 +496,128 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
         })
         .collect();
     Json(serde_json::json!(frames)).into_response()
+}
+
+/// How many uncached scans a listing warms exact bounds for in the
+/// background (newest first). See the warmer in `list_frames`.
+const MAX_WARM_SCANS: usize = 12;
+
+/// All scans in the trailing `hours` window, newest first, across
+/// every UTC date the window touches (1..=3 for hours <= 72).
+async fn collect_window(
+    fetcher: &Fetcher,
+    site: &str,
+    hours: u32,
+    limit: usize,
+) -> anyhow::Result<Vec<ScanRef>> {
+    let end = Utc::now();
+    let start = end - chrono::Duration::hours(hours as i64);
+    let mut dates = Vec::new();
+    let mut date = start.date_naive();
+    while date <= end.date_naive() {
+        dates.push(date);
+        date = date.succ_opt().unwrap_or(date);
+    }
+    let mut all = Vec::new();
+    for date in dates {
+        all.extend(list_scans(fetcher, site, date).await?);
+    }
+    Ok(window_scans(all, start, end, limit))
+}
+
+#[derive(Debug, Deserialize)]
+struct WarmQuery {
+    product: Option<String>,
+    radar: Option<String>,
+    /// Trailing window in hours (default 24); clamped to 1..=72.
+    hours: Option<u32>,
+    /// Whole-frame PNG size to pre-render (default 512, the
+    /// frontend placeholder size, clamped to 256..=1024).
+    size: Option<u32>,
+}
+
+/// `GET /api/warm?radar=KDDC&product=reflectivity&hours=24` —
+/// pre-render the whole-frame PNG for every scan in the window into
+/// the frame cache, in the background, so the frontend's placeholder
+/// layer (and any later `frame.png` request) hits the disk cache
+/// instead of decoding on first show. Tiles are still rendered on
+/// demand (the frontend warms the viewport tiles itself). Returns
+/// immediately; a repeated call for a window already warming is a
+/// no-op.
+async fn warm_frames(State(state): State<Arc<AppState>>, Query(q): Query<WarmQuery>) -> Response {
+    let Some(product) = parse_product(q.product.as_deref()) else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "only product=reflectivity or velocity is supported",
+        );
+    };
+    let Some(radar) = q.radar.as_deref() else {
+        return api_error(StatusCode::BAD_REQUEST, "radar query parameter is required");
+    };
+    let site = match validate_site(radar) {
+        Ok(s) => s,
+        Err(e) => return api_error(StatusCode::BAD_REQUEST, &e.to_string()),
+    };
+    let hours = q.hours.unwrap_or(24).clamp(1, 72);
+    let size = q.size.unwrap_or(512).clamp(256, 1024);
+    let scans = match collect_window(&state.fetcher, &site, hours, 400).await {
+        Ok(s) => s,
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    };
+    let key = format!("{site}|{}|{hours}|{size}", product.as_str());
+    {
+        let mut warming = state.warming.lock().await;
+        if !warming.insert(key.clone()) {
+            return Json(serde_json::json!({ "status": "already_warming", "total": scans.len() }))
+                .into_response();
+        }
+    }
+    let total = scans.len();
+    let fetcher = state.fetcher.clone();
+    let frame_cache = state.frame_cache.clone();
+    let decoded = state.decoded.clone();
+    let warming = Arc::clone(&state.warming);
+    tokio::spawn(async move {
+        let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
+        let mut handles = Vec::with_capacity(scans.len());
+        for scan in scans {
+            let fetcher = fetcher.clone();
+            let frame_cache = frame_cache.clone();
+            let decoded = decoded.clone();
+            let semaphore = Arc::clone(&semaphore);
+            let site = site.clone();
+            handles.push(tokio::spawn(async move {
+                let _permit = semaphore.acquire_owned().await.ok();
+                let key = frame_cache_key(&scan.site, &scan.time, product, size);
+                if frame_cache.meta(&key).is_some() {
+                    return; // Already rendered; the cache is immutable.
+                }
+                let Ok(decoded_scan) = decoded.get(&fetcher, &scan).await else {
+                    return;
+                };
+                let site = site.clone();
+                let Ok(Ok(frame)) = tokio::task::spawn_blocking(move || {
+                    render_frame_from_scan(&decoded_scan, &site, product, size)
+                })
+                .await
+                else {
+                    return;
+                };
+                let _ = frame_cache.store(
+                    &key,
+                    &frame.png,
+                    Some(&frame_etag(&key)),
+                    Some(&http_date(&frame.time)),
+                    Some("image/png"),
+                );
+            }));
+        }
+        for handle in handles {
+            let _ = handle.await;
+        }
+        warming.lock().await.remove(&key);
+    });
+    Json(serde_json::json!({ "status": "warming", "total": total })).into_response()
 }
 
 /// Cache key for a volume's exact bounds (JSON body in the frame cache).
@@ -686,12 +806,20 @@ async fn frame_png(
             &format!("no {site} volume at {time}"),
         );
     };
-    let fetched = match fetch_scan(&state.fetcher, &scan).await {
-        Ok(f) => f,
+    // Decode once per volume, shared with this frame's tiles (the
+    // placeholder + tile path previously decoded the volume twice).
+    let decoded = match state.decoded.get(&state.fetcher, &scan).await {
+        Ok(d) => d,
         Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
-    let frame = match render_product(&fetched.bytes, &site, product, size) {
-        Ok(f) => f,
+    let site_for_render = site.clone();
+    let frame = match tokio::task::spawn_blocking(move || {
+        render_frame_from_scan(&decoded, &site_for_render, product, size)
+    })
+    .await
+    {
+        Ok(Ok(frame)) => frame,
+        Ok(Err(e)) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
         Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
     let _ = state.frame_cache.store(
@@ -876,6 +1004,7 @@ pub fn app(fetcher: Fetcher, frame_cache: DiskCache) -> Router {
         fetcher,
         frame_cache,
         decoded: DecodeCache::new(),
+        warming: Arc::new(tokio::sync::Mutex::new(HashSet::new())),
     })
 }
 

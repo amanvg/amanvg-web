@@ -210,7 +210,22 @@ pub fn render_product(bytes: &[u8], site: &str, product: Product, size: u32) -> 
         return Err(anyhow!("render size must be > 0"));
     }
     let scan = nexrad::load(bytes.to_vec()).context("decoding Level II volume")?;
-    let lowest = lowest_field(&scan, site, product)?;
+    render_frame_from_scan(&scan, site, product, size)
+}
+
+/// [`render_product`] from an already-decoded scan, so a whole-frame
+/// render (the frontend's placeholder) shares the decode with the
+/// tiles of the same volume instead of decoding it a second time.
+pub fn render_frame_from_scan(
+    scan: &nexrad::model::data::Scan,
+    site: &str,
+    product: Product,
+    size: u32,
+) -> Result<Frame> {
+    if size == 0 {
+        return Err(anyhow!("render size must be > 0"));
+    }
+    let lowest = lowest_field(scan, site, product)?;
 
     let options = sweep_options(size, lowest.coord_system, lowest.extent);
     let result = render_sweep(&lowest.field, &product_scale(product), &options)

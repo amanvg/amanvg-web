@@ -21,6 +21,15 @@ GET /api/frames?product=reflectivity&radar=KDDC&hours=24
    without) caps the count. Without `hours`, today only, yesterday if
    today is empty.)
 
+GET /api/warm?product=reflectivity&radar=KDDC&hours=24&size=512
+  -> { status: "warming" | "already_warming", total }
+  Background-pre-renders the whole-frame PNG (size clamped to
+  256..=1024, default 512 = the frontend placeholder size) for every
+  scan in the trailing window into the frame cache; returns
+  immediately. A repeated call for a window already warming is a
+  no-op. Tiles are not warmed here (the frontend preloads the
+  viewport tiles itself).
+
 GET /api/frame.png?product=reflectivity&radar=KDDC&time=2026-12-25T04:53:00Z
   -> image/png, georeferenced by construction; 1024x1024 by default
      (?size=256..2048). Immutable: ETag / Last-Modified, 304 on

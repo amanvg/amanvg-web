@@ -14,7 +14,9 @@
 //! published (the timestamp is in the filename), so they get a long TTL;
 //! listings change every few minutes and get a short one.
 
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
@@ -158,12 +160,54 @@ fn encode_query_value(v: &str) -> String {
     out
 }
 
+/// Parsed listings, keyed by `site|date`. Every tile request calls
+/// [`list_scans`] to find its volume, so without this the bucket
+/// XML would be re-parsed (and the cache re-looked-up) for every
+/// tile of every frame — at playback rates that parsing, not the
+/// render, dominated. Entries live for [`LISTING_TTL`], matching
+/// the upstream listing's freshness; the Fetcher still coalesces
+/// concurrent misses via single-flight.
+struct ListingEntry {
+    fetched_at: Instant,
+    scans: Vec<ScanRef>,
+}
+
+fn listing_cache() -> &'static Mutex<HashMap<String, ListingEntry>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, ListingEntry>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn listing_cache_key(site: &str, date: NaiveDate) -> String {
+    format!("{site}|{date}")
+}
+
+fn cached_listing(site: &str, date: NaiveDate) -> Option<Vec<ScanRef>> {
+    let cache = listing_cache().lock().ok()?;
+    let entry = cache.get(&listing_cache_key(site, date))?;
+    (entry.fetched_at.elapsed() < LISTING_TTL).then(|| entry.scans.clone())
+}
+
+fn store_listing(site: &str, date: NaiveDate, scans: Vec<ScanRef>) {
+    if let Ok(mut cache) = listing_cache().lock() {
+        cache.insert(
+            listing_cache_key(site, date),
+            ListingEntry {
+                fetched_at: Instant::now(),
+                scans,
+            },
+        );
+    }
+}
+
 /// List all Level II volumes for `site` on `date` (UTC), following
 /// continuation tokens until the listing is exhausted. The listing request
 /// itself goes through the cache, so repeated calls within
 /// [`LISTING_TTL`] make no upstream request.
 pub async fn list_scans(fetcher: &Fetcher, site: &str, date: NaiveDate) -> Result<Vec<ScanRef>> {
     let site = site.to_ascii_uppercase();
+    if let Some(scans) = cached_listing(&site, date) {
+        return Ok(scans);
+    }
     let mut all = Vec::new();
     let mut token: Option<String> = None;
     loop {
@@ -192,6 +236,7 @@ pub async fn list_scans(fetcher: &Fetcher, site: &str, date: NaiveDate) -> Resul
         }
     }
     all.sort_by_key(|s| s.time);
+    store_listing(&site, date, all.clone());
     Ok(all)
 }
 
@@ -293,6 +338,20 @@ mod tests {
     fn continuation_token_is_percent_encoded() {
         assert_eq!(encode_query_value("abc+def/ghi="), "abc%2Bdef%2Fghi%3D");
         assert_eq!(encode_query_value("plain-1_2.~"), "plain-1_2.~");
+    }
+
+    #[test]
+    fn listing_cache_round_trips_within_ttl() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let scan = parse_scan_key("2026/12/25/KDDC/KDDC20261225_000321_V06").unwrap();
+        store_listing("KDDC", date, vec![scan.clone()]);
+        assert_eq!(cached_listing("KDDC", date), Some(vec![scan]));
+        // A different site/date is not served from this entry.
+        assert_eq!(cached_listing("KDIX", date), None);
+        assert_eq!(
+            cached_listing("KDDC", date.succ_opt().unwrap()),
+            None
+        );
     }
 
     #[test]
