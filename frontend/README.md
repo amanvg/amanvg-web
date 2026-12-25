@@ -23,9 +23,8 @@ returned by `/api/frames` are rebased onto it.
 
 ## What it does (MVP, `docs/mvp-scope.md`)
 
-- OSM basemap with the backend's georeferenced PNG placed by the `bounds`
-  from `/api/frames` (nominal 230 km circle; exact per-sweep extent is a
-  backend follow-up).
+- OSM basemap with the backend's georeferenced PNG placed by the exact
+  per-sweep `bounds` from `/api/frames`.
 - Time loop over the last 10 volumes: play/pause, step, scrubber, speed,
   auto-refresh every 2 min (keeps the selected UTC time if it still exists).
 - Radar picker from `/api/radars`, text search, and ◎ Nearest via geolocation

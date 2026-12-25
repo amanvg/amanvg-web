@@ -11,9 +11,10 @@
 //!   rendered PNGs are cached on disk and served with ETag / Last-Modified
 //!   conditional-request support.
 //!
-//! Frame bounds in `/api/frames` are the site's nominal 230 km coverage
-//! extent (a stable value computed from the registry, no volume decode
-//! needed); the exact per-sweep extent is computed when rendering.
+//! Frame bounds in `/api/frames` are the exact extent of each volume's
+//! lowest reflectivity tilt (decode-only, cached in the frame cache);
+//! the site's nominal 230 km coverage extent is only a fallback when a
+//! volume cannot be decoded.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -32,7 +33,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cache::DiskCache;
 use crate::fetch::Fetcher;
-use crate::render::{render_reflectivity, Bounds};
+use crate::render::{frame_bounds, render_reflectivity, Bounds};
 use crate::sources::{fetch_scan, list_scans, validate_site, ScanRef};
 
 /// Shared service state.
@@ -135,7 +136,7 @@ struct FrameDto {
 }
 
 /// Nominal coverage extent (230 km, the common maximum range) for a site.
-/// Used only for listing metadata; rendered frames carry their exact extent.
+/// Fallback only, for volumes whose exact extent cannot be decoded.
 fn nominal_bounds(site_id: &str) -> Option<Bounds> {
     let entry = nexrad::model::meta::registry::site_by_id(site_id)?;
     let site = entry.to_site().ok()?;
@@ -173,15 +174,32 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
             };
         }
     }
-    let Some(bounds) = nominal_bounds(&site) else {
+    let Some(fallback) = nominal_bounds(&site) else {
         return api_error(StatusCode::NOT_FOUND, "unknown radar site");
     };
+    let scans: Vec<ScanRef> = scans.into_iter().rev().take(limit as usize).collect();
+
+    // Resolve exact per-volume bounds in parallel (decode-only, cached);
+    // a volume that fails to decode falls back to the nominal extent
+    // rather than failing the whole listing.
+    let mut handles = Vec::with_capacity(scans.len());
+    for scan in &scans {
+        let fetcher = state.fetcher.clone();
+        let frame_cache = state.frame_cache.clone();
+        let scan = scan.clone();
+        handles.push(tokio::spawn(async move {
+            exact_bounds(&fetcher, &frame_cache, &scan).await.unwrap_or(fallback)
+        }));
+    }
+    let mut bounds_iter = Vec::with_capacity(handles.len());
+    for handle in handles {
+        bounds_iter.push(handle.await.unwrap_or(fallback));
+    }
 
     let frames: Vec<FrameDto> = scans
         .into_iter()
-        .rev()
-        .take(limit as usize)
-        .map(|scan: ScanRef| {
+        .zip(bounds_iter)
+        .map(|(scan, bounds)| {
             // `Z` form, not `+00:00`: a raw `+` in a query string decodes
             // as a space, which would break the frame.png time parse.
             let time = scan.time.format("%Y-%m-%dT%H:%M:%SZ").to_string();
@@ -198,6 +216,49 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
         })
         .collect();
     Json(serde_json::json!(frames)).into_response()
+}
+
+/// Cache key for a volume's exact bounds (JSON body in the frame cache).
+pub fn frame_bounds_key(site: &str, time: &DateTime<Utc>) -> String {
+    format!(
+        "radard://frame-bounds?product=reflectivity&radar={site}&time={}",
+        time.to_rfc3339()
+    )
+}
+
+fn cached_bounds(cache: &DiskCache, site: &str, time: &DateTime<Utc>) -> Option<Bounds> {
+    let key = frame_bounds_key(site, time);
+    cache.meta(&key)?;
+    serde_json::from_slice(&cache.read_body(&key).ok()?).ok()
+}
+
+fn store_bounds(cache: &DiskCache, site: &str, time: &DateTime<Utc>, bounds: &Bounds) {
+    let Ok(body) = serde_json::to_vec(bounds) else {
+        return;
+    };
+    let _ = cache.store(&frame_bounds_key(site, time), &body, None, None, Some("application/json"));
+}
+
+/// Exact bounds for `scan`, from the bounds cache if present, else by
+/// fetching the volume through the cache and decoding its lowest
+/// reflectivity tilt. `None` on any failure (caller falls back).
+async fn exact_bounds(
+    fetcher: &Fetcher,
+    frame_cache: &DiskCache,
+    scan: &ScanRef,
+) -> Option<Bounds> {
+    if let Some(bounds) = cached_bounds(frame_cache, &scan.site, &scan.time) {
+        return Some(bounds);
+    }
+    let fetched = fetch_scan(fetcher, scan).await.ok()?;
+    let site = scan.site.clone();
+    let bytes = fetched.bytes;
+    let bounds = match tokio::task::spawn_blocking(move || frame_bounds(&bytes, &site)).await {
+        Ok(Ok(bounds)) => bounds,
+        _ => return None,
+    };
+    store_bounds(frame_cache, &scan.site, &scan.time, &bounds);
+    Some(bounds)
 }
 
 // --- /api/frame.png --------------------------------------------------------
@@ -332,6 +393,9 @@ async fn frame_png(
         Some(&http_date(&frame.time)),
         Some("image/png"),
     );
+    // Warm the bounds cache so the next /api/frames listing is exact
+    // without a decode of its own.
+    store_bounds(&state.frame_cache, &site, &frame.time, &frame.bounds);
     frame_response(frame.png, &etag, &frame.time)
 }
 

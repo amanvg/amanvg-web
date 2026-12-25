@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use radard::api;
 use radard::cache::DiskCache;
 use radard::fetch::Fetcher;
-use radard::render::render_reflectivity;
+use radard::render::{frame_bounds, render_reflectivity};
 use radard::sources::{fetch_scan, latest_scan, list_scans};
 
 fn live_cache(tag: &str) -> PathBuf {
@@ -34,6 +34,8 @@ async fn live_list_fetch_render_kddc() {
     assert!(fetched.bytes.len() > 100_000, "volume looks truncated");
 
     let frame = render_reflectivity(&fetched.bytes, "KDDC", 512).unwrap();
+    // Decode-only bounds must agree exactly with the rendered frame's.
+    assert_eq!(frame_bounds(&fetched.bytes, "KDDC").unwrap(), frame.bounds);
     assert!(frame.png.starts_with(b"\x89PNG"), "not a PNG");
     assert_eq!((frame.width, frame.height), (512, 512));
     // KDDC (Dodge City, KS, ~37.76, -100.01) must fall inside the extent.

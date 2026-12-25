@@ -1,0 +1,32 @@
+# Roadmap
+
+Saved 2026-12-25 (supersedes the "Next" notes in `backend/README.md` /
+`frontend/README.md`, which are kept as history). Order is by
+risk/dependency, not by feature size: fix correctness and cheap
+vertical slices before new data sources.
+
+1. **Commit the frontend.** ✅ `6c784a8` — MapLibre viewer over the
+   radard API, `npm run build` clean.
+2. **Exact frame bounds.** ✅ (this change) `/api/frames` previously
+   returned a nominal 230 km circle while `render.rs` rendered each
+   sweep at its true `max_range_km()`, so the overlay was mis-scaled
+   whenever a volume's range was < 230 km. Now `frame_bounds()` decodes
+   the lowest reflectivity tilt only (no PNG) and `/api/frames`
+   resolves exact bounds in parallel, cached in the frame cache;
+   nominal bounds are only a fallback when a volume fails to decode.
+3. **Velocity.** Next vertical slice. Same Level II volumes already
+   fetched/cached; the API already has a `product=` parameter (currently
+   rejecting anything but `reflectivity`). Generalize `render.rs` /
+   `api.rs` to `Product::Velocity`, add a product switcher + diverging
+   velocity colorbar in the frontend. No new data source.
+4. **Slippy tiles.** `GET /tiles/{product}/{z}/{x}/{y}.png` (see
+   `docs/api-contract.md`). Depends on #2 (tiles must be georeferenced
+   exactly); needs per-tile rendering, not just whole-sweep PNGs.
+5. **MRMS composite (Track B).** Dedicated GRIB2.gz decoding spike
+   (Lambert projection + packing; NOAA ImageServer export returns 400).
+   See `docs/data-tracks.md`. Higher risk than #3/#4 — do not start
+   until the Level II path is exercised end-to-end.
+6. **Polish.** PWA manifest + offline shell, dark basemap, NWS
+   reflectivity palette swap (regenerate `frontend/src/colorbar.ts`
+   from the new backend scale), single-flight/request coalescing in
+   the backend, real liveness for `/api/radars` `status`.

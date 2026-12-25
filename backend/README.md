@@ -91,8 +91,9 @@ GET /api/frame.png?radar=KDDC&time=…Z      # georeferenced PNG (1024px)
 
 - **Reflectivity only, lowest tilt, `nexrad`'s default color scale.** A
   hand-rolled NWS palette + colorbar arrives with the frontend chunk.
-- **`/api/frames` bounds are nominal** (230 km coverage circle from the
-  registry). Rendered frames compute their exact extent from the sweep.
+- **`/api/frames` bounds are exact** (lowest-tilt extent from the
+  sweep, cached in the frame cache); a nominal 230 km circle is only
+  a fallback when a volume fails to decode.
 - **MRMS (Track B) deferred:** live MRMS data is GRIB2.gz, not GeoTIFF, and
   the NOAA ImageServer rejects export requests — decoding GRIB2 is a spike,
   not a one-shot. See `../docs/data-tracks.md`.
