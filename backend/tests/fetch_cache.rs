@@ -197,6 +197,41 @@ async fn entries_are_keyed_by_url() {
 
 /// Single-flight: concurrent `get()` calls for the same URL coalesce into
 /// one upstream request; all callers share the leader's body.
+/// Cancelling the leader (what a client timeout/abort does to the
+/// axum handler) must not poison the URL: the detached leader still
+/// completes, waiters share its result, and a later `get()` succeeds
+/// instead of hanging on an orphaned flight. Regression test for the
+/// KDIX `loading … timed out` hang.
+#[tokio::test]
+async fn cancelled_leader_does_not_poison_url() {
+    let dir = cache_dir("cancelled-leader");
+    let server = TestServer::start(vec![
+        Reply::ok(b"survived").delayed(Duration::from_millis(400)),
+    ]);
+    let url = format!("{}/slow.bin", server.base);
+    let f = fetcher(dir.path(), None);
+
+    // Start the leader, then drop its future before the reply lands.
+    let leader_f = f.clone();
+    let leader_url = url.clone();
+    let mut leader = Box::pin(leader_f.get(&leader_url, Duration::ZERO));
+    tokio::time::timeout(Duration::from_millis(50), &mut leader)
+        .await
+        .expect_err("leader should still be in flight");
+    drop(leader); // cancellation: old code orphaned the flight here
+
+    let got = tokio::time::timeout(Duration::from_secs(3), f.get(&url, Duration::ZERO))
+        .await
+        .expect("second get must not hang on the cancelled leader")
+        .unwrap();
+    assert_eq!(got.bytes.to_vec(), b"survived");
+    assert_eq!(server.request_count(), 1, "the detached leader fetched once");
+
+    // And a fresh call after completion works too.
+    let again = f.get(&url, Duration::ZERO).await.unwrap();
+    assert_eq!(again.bytes.to_vec(), b"survived");
+}
+
 #[tokio::test]
 async fn concurrent_gets_coalesce_into_one_request() {
     let dir = cache_dir("single-flight");

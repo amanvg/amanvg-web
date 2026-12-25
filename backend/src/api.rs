@@ -99,12 +99,7 @@ impl DecodeCache {
             if let Some(existing) = guard.get(&key) {
                 let existing = Arc::clone(existing);
                 drop(guard);
-                loop {
-                    if let Some(result) = existing.result.lock().await.clone() {
-                        return result.as_ref().clone().map_err(anyhow::Error::msg);
-                    }
-                    existing.done.notified().await;
-                }
+                return Self::await_flight(&existing).await;
             }
             let hit = inner.entries.lock().await.get(&key).cloned();
             if let Some(hit) = hit {
@@ -121,36 +116,60 @@ impl DecodeCache {
             done: tokio::sync::Notify::new(),
         });
         inner.inflight.lock().await.insert(key.clone(), Arc::clone(&flight));
-        let result: anyhow::Result<Arc<nexrad::model::data::Scan>> = async {
-            let fetched = fetch_scan(fetcher, scan).await?;
-            let decoded = tokio::task::spawn_blocking(move || load_scan(fetched.bytes.to_vec()))
-                .await
-                .map_err(|e| anyhow!("decode task failed: {e}"))??;
-            let decoded = Arc::new(decoded);
-            {
-                let mut entries = inner.entries.lock().await;
-                let mut order = inner.order.lock().await;
-                entries.insert(key.clone(), Arc::clone(&decoded));
-                order.push_back(key.clone());
-                while entries.len() > MAX_DECODED {
-                    if let Some(oldest) = order.pop_front() {
-                        entries.remove(&oldest);
-                    } else {
-                        break;
+        // Detached leader, as in `Fetcher::get`: if this tile request is
+        // cancelled mid-decode, an inline leader would leave the flight
+        // orphaned and every later tile for the volume would hang.
+        let leader_inner = Arc::clone(&self.inner);
+        let leader_fetcher = fetcher.clone();
+        let leader_scan = scan.clone();
+        let leader_key = key.clone();
+        let leader_flight = Arc::clone(&flight);
+        tokio::spawn(async move {
+            let result: anyhow::Result<Arc<nexrad::model::data::Scan>> = async {
+                let fetched = fetch_scan(&leader_fetcher, &leader_scan).await?;
+                let decoded =
+                    tokio::task::spawn_blocking(move || load_scan(fetched.bytes.to_vec()))
+                        .await
+                        .map_err(|e| anyhow!("decode task failed: {e}"))??;
+                let decoded = Arc::new(decoded);
+                {
+                    let mut entries = leader_inner.entries.lock().await;
+                    let mut order = leader_inner.order.lock().await;
+                    entries.insert(leader_key.clone(), Arc::clone(&decoded));
+                    order.push_back(leader_key.clone());
+                    while entries.len() > MAX_DECODED {
+                        if let Some(oldest) = order.pop_front() {
+                            entries.remove(&oldest);
+                        } else {
+                            break;
+                        }
                     }
                 }
+                Ok(decoded)
             }
-            Ok(decoded)
+            .await;
+            let shared: Arc<Result<Arc<nexrad::model::data::Scan>, String>> = match &result {
+                Ok(s) => Arc::new(Ok(Arc::clone(s))),
+                Err(e) => Arc::new(Err(e.to_string())),
+            };
+            *leader_flight.result.lock().await = Some(shared);
+            leader_inner.inflight.lock().await.remove(&leader_key);
+            leader_flight.done.notify_waiters();
+        });
+        Self::await_flight(&flight).await
+    }
+
+    /// Wait for a detached leader to publish its outcome. Cancelling
+    /// this future does not cancel the leader.
+    async fn await_flight(
+        flight: &DecodeInFlight,
+    ) -> anyhow::Result<Arc<nexrad::model::data::Scan>> {
+        loop {
+            if let Some(result) = flight.result.lock().await.clone() {
+                return result.as_ref().clone().map_err(anyhow::Error::msg);
+            }
+            flight.done.notified().await;
         }
-        .await;
-        let shared: Arc<Result<Arc<nexrad::model::data::Scan>, String>> = match &result {
-            Ok(scan) => Arc::new(Ok(Arc::clone(scan))),
-            Err(e) => Arc::new(Err(e.to_string())),
-        };
-        *flight.result.lock().await = Some(shared);
-        inner.inflight.lock().await.remove(&key);
-        flight.done.notify_waiters();
-        result
     }
 }
 

@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './style.css'
 import { listFrames, listRadars, nearestRadar, type Frame, type Radar } from './api'
 import { PRODUCT_SCALES, scaleGradient, scalePosition, type ProductId } from './colorbar'
+import { FrameLoader } from './frame-loading'
 
 const FRAME_SOURCE = 'radar-frame'
 const FRAME_LAYER = 'radar-frame-layer'
@@ -34,6 +35,8 @@ const opacity = $<HTMLInputElement>('#opacity')
 const timeLabel = $('#time-label')
 const frameCount = $('#frame-count')
 const statusEl = $('#status')
+const statusText = $('#status-text')
+const retryBtn = $<HTMLButtonElement>('#retry-load')
 const colorbar = $('#colorbar')
 const colorbarTicks = $('#colorbar-ticks')
 const legendLabel = $('#legend-label')
@@ -146,9 +149,12 @@ function updateStationButtonsActive() {
   }
 }
 
-function setStatus(msg: string | null) {
+let retryLoad: (() => void) | null = null
+function setStatus(msg: string | null, retry = false) {
+  if (!msg) retryLoad = null
   statusEl.hidden = !msg
-  if (msg) statusEl.textContent = msg
+  if (msg) statusText.textContent = msg
+  retryBtn.hidden = !msg || !retry || !retryLoad
 }
 
 function setRadarMarker(radar: Radar) {
@@ -229,42 +235,71 @@ function setPlaying(value: boolean) {
   }
 }
 
-let framesRequest: string | null = null
-async function loadFrames(radarId: string, keepLatest = true) {
-  // Coalesce: a cold first load can take a while, and the 2-minute
-  // refresh tick (or a re-select) must not fire a duplicate request
-  // for the same site/product/window while one is in flight.
-  const requestKey = `${radarId}|${product}|${windowHours}`
-  if (framesRequest === requestKey) return
-  framesRequest = requestKey
-  try {
-    await loadFramesInner(radarId, keepLatest)
-  } finally {
-    if (framesRequest === requestKey) framesRequest = null
-  }
+// Key of the frames currently on the map (`radar|product|hours`).
+// `null` while nothing is displayed. A load for a different key must
+// never leave the previous station's echoes on screen under the new
+// label (the KOKX -> KDIX bug), so `onStart` clears immediately;
+// a refresh of the same key keeps its frames until fresh ones arrive.
+let displayedKey: string | null = null
+
+function clearDisplayedFrames() {
+  if (map?.getLayer(FRAME_LAYER)) map.removeLayer(FRAME_LAYER)
+  if (map?.getSource(FRAME_SOURCE)) map.removeSource(FRAME_SOURCE)
+  frames = []
+  index = 0
+  currentTiles = null
+  displayedKey = null
+  timeLabel.textContent = '—'
+  frameCount.textContent = '– / –'
+  scrub.max = '0'
+  scrub.value = '0'
+  setPlaying(false)
 }
 
-async function loadFramesInner(radarId: string, keepLatest = true) {
-  setStatus(`Loading ${product} frames for ${radarId}…`)
-  try {
-    const next = await listFrames(radarId, product, { hours: windowHours })
-    if (next.length === 0) throw new Error('no volumes returned')
-    const wasPlaying = playing
-    // Capture the current timestamp before replacing `frames`, so a
-    // refresh can keep the same volume selected (see below).
-    const prevTime = frames[index]?.time
-    frames = next
-    const keepIndex = prevTime ? next.findIndex((f) => f.time === prevTime) : -1
-    showFrame(keepLatest && keepIndex === -1 ? next.length - 1 : Math.max(0, keepIndex), false)
-    // Re-show with the image update (showFrame above skipped it).
-    currentTiles = null
-    showFrame(index)
-    if (wasPlaying) setPlaying(true)
-    setStatus(null)
-  } catch (err) {
-    setStatus(`Couldn't load frames for ${radarId}: ${err instanceof Error ? err.message : err} — retrying shortly.`)
-    setPlaying(false)
-  }
+const frameLoader = new FrameLoader<Frame[]>(
+  (key, signal) => {
+    const [radarId, frameProduct, hours] = key.split('|')
+    return listFrames(radarId, frameProduct, { hours: Number(hours) }, signal)
+  },
+  {
+    onStart: (key) => {
+      const radarId = key.split('|')[0]
+      if (key !== displayedKey) clearDisplayedFrames()
+      setStatus(`Loading frames for ${radarId}…`)
+    },
+    onSuccess: (key, next) => {
+      if (next.length === 0) {
+        handleFrameLoadError(key, new Error('no volumes returned'))
+        return
+      }
+      const wasPlaying = playing
+      // Capture the current timestamp before replacing `frames`, so a
+      // refresh of the same key keeps the same volume selected. After
+      // a station change `frames` was cleared, so this picks latest.
+      const prevTime = frames[index]?.time
+      frames = next
+      const keepIndex = prevTime ? next.findIndex((f) => f.time === prevTime) : -1
+      showFrame(keepIndex === -1 ? next.length - 1 : Math.max(0, keepIndex), false)
+      // Re-show with the image update (showFrame above skipped it).
+      currentTiles = null
+      showFrame(index)
+      displayedKey = key
+      if (wasPlaying) setPlaying(true)
+      setStatus(null)
+    },
+    onError: (key, err) => handleFrameLoadError(key, err),
+  },
+)
+
+function handleFrameLoadError(key: string, err: Error) {
+  const radarId = key.split('|')[0]
+  retryLoad = () => { void frameLoader.load(key) }
+  setStatus(`Couldn't load frames for ${radarId}: ${err.message} — showing nothing rather than stale data.`, true)
+  setPlaying(false)
+}
+
+function loadFrames(radarId: string) {
+  void frameLoader.load(`${radarId}|${product}|${windowHours}`)
 }
 
 function selectRadar(id: string, fly = true) {
@@ -379,6 +414,7 @@ async function init() {
       },
     )
   })
+  retryBtn.addEventListener('click', () => { retryLoad?.() })
   playBtn.addEventListener('click', () => setPlaying(!playing))
   prevBtn.addEventListener('click', () => {
     setPlaying(false)
@@ -413,7 +449,7 @@ async function init() {
   setInterval(() => {
     if (document.hidden) return
     const id = radarSelect.value
-    if (id) void loadFrames(id, index === frames.length - 1)
+    if (id) loadFrames(id)
   }, REFRESH_MS)
 }
 

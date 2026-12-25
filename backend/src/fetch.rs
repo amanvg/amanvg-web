@@ -125,12 +125,7 @@ impl Fetcher {
             // Waiter: share the leader's outcome.
             let existing = Arc::clone(existing);
             drop(guard);
-            loop {
-                if let Some(result) = existing.result.lock().await.clone() {
-                    return result.as_ref().clone().map_err(anyhow::Error::msg);
-                }
-                existing.done.notified().await;
-            }
+            return Self::await_flight(&existing).await;
         }
         let flight = Arc::new(InFlight {
             result: Mutex::new(None),
@@ -139,17 +134,41 @@ impl Fetcher {
         guard.insert(url.to_string(), Arc::clone(&flight));
         drop(guard);
 
-        let result = self.get_inner(url, max_age).await;
-        let shared: Arc<Result<Fetched, String>> = match &result {
-            Ok(f) => Arc::new(Ok(f.clone())),
-            Err(e) => Arc::new(Err(e.to_string())),
-        };
-        *flight.result.lock().await = Some(shared);
-        // Remove before notifying so a new caller starts a fresh fetch
-        // (and revalidates) rather than joining a completed one.
-        self.inflight.lock().await.remove(url);
-        flight.done.notify_waiters();
-        result
+        // Run the fetch detached from this caller's future. If the caller
+        // is cancelled (e.g. the frontend's 30 s timeout aborts the HTTP
+        // request and axum drops the handler), an inline leader would be
+        // cancelled with it — leaving the flight in `inflight` forever
+        // with no result and no notification, so every later `get()` for
+        // this URL waited on `done` indefinitely. A spawned leader
+        // always completes, stores its outcome, and notifies waiters.
+        let leader = self.clone();
+        let leader_url = url.to_string();
+        let leader_flight = Arc::clone(&flight);
+        tokio::spawn(async move {
+            let result = leader.get_inner(&leader_url, max_age).await;
+            let shared: Arc<Result<Fetched, String>> = match &result {
+                Ok(f) => Arc::new(Ok(f.clone())),
+                Err(e) => Arc::new(Err(e.to_string())),
+            };
+            *leader_flight.result.lock().await = Some(shared);
+            // Remove before notifying so a new caller starts a fresh
+            // fetch (and revalidates) rather than joining a completed
+            // one.
+            leader.inflight.lock().await.remove(&leader_url);
+            leader_flight.done.notify_waiters();
+        });
+        Self::await_flight(&flight).await
+    }
+
+    /// Wait for a detached leader to publish its outcome. Cancelling
+    /// this future does not cancel the leader.
+    async fn await_flight(flight: &InFlight) -> Result<Fetched> {
+        loop {
+            if let Some(result) = flight.result.lock().await.clone() {
+                return result.as_ref().clone().map_err(anyhow::Error::msg);
+            }
+            flight.done.notified().await;
+        }
     }
 
     /// The good-citizen fetch flow, without single-flight coalescing.
