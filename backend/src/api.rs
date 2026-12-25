@@ -197,6 +197,30 @@ struct FramesQuery {
     product: Option<String>,
     radar: Option<String>,
     limit: Option<u32>,
+    /// Trailing window ending now, in hours (1..=72). When set, scans
+    /// are collected across as many UTC dates as the window spans
+    /// (previously: today only, yesterday only if today was empty).
+    hours: Option<u32>,
+}
+
+/// The newest `limit` scans within `[start, end]`, newest first.
+/// Dedupes by timestamp (a date boundary can surface the same
+/// volume twice if listings overlap) and sorts ascending first so
+/// `take` after `rev` picks the newest, not the listing's last.
+fn window_scans(
+    mut scans: Vec<ScanRef>,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    limit: usize,
+) -> Vec<ScanRef> {
+    scans.sort_by_key(|s| s.time);
+    scans.dedup_by_key(|s| s.time);
+    scans
+        .into_iter()
+        .filter(|s| s.time >= start && s.time <= end)
+        .rev()
+        .take(limit)
+        .collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -241,35 +265,69 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
         Ok(s) => s,
         Err(e) => return api_error(StatusCode::BAD_REQUEST, &e.to_string()),
     };
-    let limit = q.limit.unwrap_or(6).clamp(1, 24);
+    let hours = q.hours.map(|h| h.clamp(1, 72));
+    // Without a window, keep the historical default (6, today only).
+    // With one, `limit` is just a safety cap: a 24 h window at ~5 min
+    // per volume holds ~290 scans, so allow up to 400.
+    let limit = q
+        .limit
+        .unwrap_or(if hours.is_some() { 400 } else { 6 })
+        .clamp(1, 400) as usize;
 
-    let today = Utc::now().date_naive();
-    let mut scans = match list_scans(&state.fetcher, &site, today).await {
-        Ok(s) => s,
-        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-    };
-    if scans.is_empty() {
-        if let Some(yesterday) = today.pred_opt() {
-            scans = match list_scans(&state.fetcher, &site, yesterday).await {
-                Ok(s) => s,
-                Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-            };
+    let now = Utc::now();
+    let scans = if let Some(hours) = hours {
+        let end = now;
+        let start = end - chrono::Duration::hours(hours as i64);
+        // Every UTC date the window touches (1..=3 for hours <= 72).
+        let mut dates = Vec::new();
+        let mut date = start.date_naive();
+        while date <= end.date_naive() {
+            dates.push(date);
+            date = date.succ_opt().unwrap_or(date);
         }
-    }
+        let mut all = Vec::new();
+        for date in dates {
+            match list_scans(&state.fetcher, &site, date).await {
+                Ok(s) => all.extend(s),
+                Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+            }
+        }
+        window_scans(all, start, end, limit)
+    } else {
+        let today = now.date_naive();
+        let mut scans = match list_scans(&state.fetcher, &site, today).await {
+            Ok(s) => s,
+            Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+        };
+        if scans.is_empty() {
+            if let Some(yesterday) = today.pred_opt() {
+                scans = match list_scans(&state.fetcher, &site, yesterday).await {
+                    Ok(s) => s,
+                    Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+                };
+            }
+        }
+        window_scans(scans, now - chrono::Duration::days(2), now, limit)
+    };
     let Some(fallback) = nominal_bounds(&site) else {
         return api_error(StatusCode::NOT_FOUND, "unknown radar site");
     };
-    let scans: Vec<ScanRef> = scans.into_iter().rev().take(limit as usize).collect();
 
     // Resolve exact per-volume bounds in parallel (decode-only, cached);
     // a volume that fails to decode falls back to the nominal extent
     // rather than failing the whole listing.
+    // Bounded: a 24 h window is ~290 scans, and unbounded parallel
+    // decode would flood upstream / memory on a cold cache. Cached
+    // bounds short-circuit before any fetch, so warm refreshes stay cheap.
+    let semaphore = Arc::new(tokio::sync::Semaphore::new(8));
     let mut handles = Vec::with_capacity(scans.len());
     for scan in &scans {
         let fetcher = state.fetcher.clone();
         let frame_cache = state.frame_cache.clone();
+        let semaphore = Arc::clone(&semaphore);
         let scan = scan.clone();
         handles.push(tokio::spawn(async move {
+            let _permit = semaphore.acquire_owned().await.ok();
             exact_bounds(&fetcher, &frame_cache, &scan, product)
                 .await
                 .unwrap_or(fallback)
@@ -694,6 +752,33 @@ pub async fn serve(fetcher: Fetcher, frame_cache: DiskCache, bind: &str) -> anyh
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Timelike;
+
+    #[test]
+    fn window_scans_filters_sorts_dedupes_and_caps() {
+        let at = |h: i64| {
+            Utc.with_ymd_and_hms(2026, 12, 25, 0, 0, 0).unwrap() + chrono::Duration::hours(h)
+        };
+        let scan = |h: i64| ScanRef {
+            key: format!("KDDC{h}"),
+            site: "KDDC".into(),
+            time: at(h),
+            version: None,
+            last_modified: None,
+        };
+        // Unsorted, with a duplicate and one outside each end.
+        let scans = vec![scan(23), scan(1), scan(22), scan(23), scan(0), scan(24)];
+        let got: Vec<_> = window_scans(scans, at(1), at(23), 2)
+            .iter()
+            .map(|s| s.time.hour())
+            .collect();
+        assert_eq!(got, vec![23, 22]);
+        let all: Vec<_> = window_scans(vec![scan(2), scan(1)], at(1), at(3), 10)
+            .iter()
+            .map(|s| s.time.hour())
+            .collect();
+        assert_eq!(all, vec![2, 1]);
+    }
 
     #[test]
     fn liveness_thresholds() {

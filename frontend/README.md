@@ -28,7 +28,7 @@ returned by `/api/frames` are rebased onto it.
   from `/tiles/{product}/{radar}/{z}/{x}/{y}.png` (rendered natively per
   tile, so zoom stays sharp); `/api/frames` gives the frame list and
   exact bounds.
-- Time loop over the last 10 volumes: play/pause, step, scrubber, speed,
+- Time loop over the last 24 hours by default (~290 volumes; 1 h / 6 h / 24 h window selector, `?hours=` deep-link): play/pause, step, scrubber, speed,
   auto-refresh every 2 min (keeps the selected UTC time if it still exists).
 - Radar picker from `/api/radars`, text search, and ◎ Nearest via geolocation
   (`/api/radars?lat=&lon=`). `?radar=KDDC` deep-links a site.

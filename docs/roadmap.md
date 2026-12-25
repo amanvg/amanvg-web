@@ -71,3 +71,28 @@ vertical slices before new data sources.
    data layout were inferred from symbols, strings, and AIR metadata
    rather than decompiled code. Long-term alternative: a GPU
    value-texture + LUT pipeline instead of CPU-rendered PNG tiles.
+
+8. **24-hour history.** ✅ Done — `/api/frames?hours=1..72` collects
+   scans across every UTC date the trailing window spans (default
+   limit 400, bounds decoded with bounded concurrency), frontend
+   defaults to a 24 h window (~290 volumes) with a 1 h / 6 h / 24 h
+   selector and 8×/16× playback speeds. Deeper history (`.gz`
+   archive, pre-2017) remains blocked on gzip parsing/decompression
+   in `sources.rs`.
+
+9. **Low reflectivity hard to see at low opacity (2026-12-25,
+   user screenshot, KDIX).** The baked-in `BR.pal` alpha ramp (5 dBZ
+   → 51, 10 → 102) multiplied by the layer's `raster-opacity` (0.85
+   default) leaves light rain almost invisible over the dark basemap.
+   Investigate raising the low-end alpha floor, or decoupling the
+   alpha ramp from the opacity slider, rather than simply removing
+   the ramp. Note this interacts with #7(b).
+
+10. **Reflectivity palette reads as "snowing" (2026-12-25, user
+    screenshot, side-by-side with a RadarScope-style view).** The
+    NWS low end — bright cyan at 5 dBZ, blue at 10–15 dBZ — washed
+    over the grey basemap looks like snow/ice instead of rain; the
+    reference view's low end is dark teal/grey-green and the rain
+    signal lives in greens/yellows. Rework the low end (and possibly
+    drop the pure-blue steps) while keeping the 5 dBZ steps and the
+    #7 alpha ramp; regenerate `colorbar.ts` and bump `RENDER_VERSION`.

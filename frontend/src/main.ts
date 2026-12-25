@@ -10,7 +10,7 @@ const FRAME_LAYER = 'radar-frame-layer'
 const MARKER_SOURCE = 'radar-site'
 const MARKER_LAYER = 'radar-site-marker'
 const REFRESH_MS = 120_000
-const SPEEDS: Record<string, number> = { '0.5': 2400, '1': 1200, '2': 600, '4': 300 } // ms per frame
+const SPEEDS: Record<string, number> = { '0.5': 2400, '1': 1200, '2': 600, '4': 300, '8': 150, '16': 75 } // ms per frame
 
 const $ = <T extends HTMLElement>(sel: string) => {
   const el = document.querySelector<T>(sel)
@@ -28,6 +28,7 @@ const prevBtn = $<HTMLButtonElement>('#prev')
 const nextBtn = $<HTMLButtonElement>('#next')
 const scrub = $<HTMLInputElement>('#scrub')
 const speedSel = $<HTMLSelectElement>('#speed')
+const windowSelect = $<HTMLSelectElement>('#window-select')
 const opacity = $<HTMLInputElement>('#opacity')
 const timeLabel = $('#time-label')
 const frameCount = $('#frame-count')
@@ -53,6 +54,9 @@ function renderLegend(product: ProductId) {
 
 let product: ProductId =
   new URLSearchParams(location.search).get('product') === 'velocity' ? 'velocity' : 'reflectivity'
+let windowHours: number = [1, 6, 24].includes(Number(new URLSearchParams(location.search).get('hours')))
+  ? Number(new URLSearchParams(location.search).get('hours'))
+  : 24
 let radars: Radar[] = []
 let frames: Frame[] = []
 let index = 0
@@ -187,13 +191,13 @@ function setPlaying(value: boolean) {
 async function loadFrames(radarId: string, keepLatest = true) {
   setStatus(`Loading ${product} frames for ${radarId}…`)
   try {
-    const next = await listFrames(radarId, product)
+    const next = await listFrames(radarId, product, { hours: windowHours })
     if (next.length === 0) throw new Error('no volumes returned')
     const wasPlaying = playing
+    // Capture the current timestamp before replacing `frames`, so a
+    // refresh can keep the same volume selected (see below).
+    const prevTime = frames[index]?.time
     frames = next
-    // After a refresh, stay on the newest frame if we were already there;
-    // otherwise keep the same UTC timestamp selected if it still exists.
-    const prevTime = frames.length ? frames[index]?.time : undefined
     const keepIndex = prevTime ? next.findIndex((f) => f.time === prevTime) : -1
     showFrame(keepLatest && keepIndex === -1 ? next.length - 1 : Math.max(0, keepIndex), false)
     // Re-show with the image update (showFrame above skipped it).
@@ -221,6 +225,7 @@ function selectRadar(id: string, fly = true) {
 
 async function init() {
   productSelect.value = product
+  windowSelect.value = String(windowHours)
   renderLegend(product)
   const initial = new URLSearchParams(location.search).get('radar') ?? 'KDDC'
   try {
@@ -259,6 +264,15 @@ async function init() {
     restoreOverlays()
   })
 
+  windowSelect.addEventListener('change', () => {
+    windowHours = Number(windowSelect.value)
+    const params = new URLSearchParams(location.search)
+    params.set('hours', String(windowHours))
+    history.replaceState(null, '', `${location.pathname}?${params}`)
+    setPlaying(false)
+    currentTiles = null
+    if (radarSelect.value) loadFrames(radarSelect.value)
+  })
   radarSelect.addEventListener('change', () => selectRadar(radarSelect.value))
   productSelect.addEventListener('change', () => {
     product = productSelect.value as ProductId

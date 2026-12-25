@@ -10,10 +10,14 @@ GET /api/radars
   Reflectivity renders use the NWS palette (`render::NWS_REFLECTIVITY`);
   rendered PNGs are cached under a render version (`render=nws2`).
 
-GET /api/frames?product=reflectivity&radar=KDDC&limit=6
+GET /api/frames?product=reflectivity&radar=KDDC&hours=24
   -> [{ time: "2026-12-25T04:53:00Z", url: "/api/frame.png?...", bounds: {...}, product, radar }]
   (newest first; bounds are the exact extent of each volume's lowest tilt
-   for the requested product — velocity's max range is often shorter)
+   for the requested product — velocity's max range is often shorter.
+   `?hours=1..72` selects a trailing window ending now, collected across
+   every UTC date it spans; `?limit=` (default 400 with `hours`, 6
+   without) caps the count. Without `hours`, today only, yesterday if
+   today is empty.)
 
 GET /api/frame.png?product=reflectivity&radar=KDDC&time=2026-12-25T04:53:00Z
   -> image/png, georeferenced by construction; 1024x1024 by default

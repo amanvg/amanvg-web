@@ -52,11 +52,12 @@ export function nearestRadar(lat: number, lon: number): Promise<Radar[]> {
 export async function listFrames(
   radar: string,
   product: string = 'reflectivity',
-  limit = 10,
+  opts: { hours?: number; limit?: number } = {},
 ): Promise<Frame[]> {
-  const raw = await getJson<Frame[]>(
-    `/api/frames?product=${encodeURIComponent(product)}&radar=${encodeURIComponent(radar)}&limit=${limit}`,
-  )
+  const params = new URLSearchParams({ product, radar })
+  if (opts.hours !== undefined) params.set('hours', String(opts.hours))
+  if (opts.limit !== undefined) params.set('limit', String(opts.limit))
+  const raw = await getJson<Frame[]>(`/api/frames?${params}`)
   // API returns newest first; the loop plays oldest -> newest.
   return raw
     .map((f) => ({ ...f, url: `${BASE}${f.url}` }))
