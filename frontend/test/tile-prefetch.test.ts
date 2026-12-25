@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   MAX_PREFETCH_CONCURRENCY,
+  MAX_PRELOAD_CONCURRENCY,
   TilePrefetcher,
   tileAt,
   tilesForBounds,
@@ -181,13 +182,38 @@ test('preloadAll: near tiles jump ahead of pending preload tiles', async () => {
     time: '2026-12-25T00:03:21Z',
   })
   prefetcher.preloadAll([mk(-112)], world, 8, urlFor)
-  assert.equal(started.length, MAX_PREFETCH_CONCURRENCY, 'preload fills the cap')
+  assert.equal(started.length, MAX_PRELOAD_CONCURRENCY, 'preload alone only takes its scavenger slots')
+  // Near work fills the remaining total-cap slots immediately,
+  // without waiting for a preload fetch to finish.
   prefetcher.prefetch([mk(-88)], world, 8, urlFor)
-  assert.equal(started.length, MAX_PREFETCH_CONCURRENCY, 'near waits for a free slot')
-  // Free one slot: the near tile must start, not the next preload tile.
-  gates.get(started[0])!.resolve({ arrayBuffer: () => Promise.resolve() })
+  assert.equal(started.length, MAX_PREFETCH_CONCURRENCY)
+  assert.ok(started.slice(MAX_PRELOAD_CONCURRENCY).every((u) => u.startsWith('-88/')))
+})
+
+test('preload alone never exceeds its scavenger cap, near work takes the rest', async () => {
+  const gates = new Map<string, ReturnType<typeof deferred>>()
+  const started: string[] = []
+  const prefetcher = new TilePrefetcher((url) => {
+    started.push(url)
+    const gate = deferred<{ arrayBuffer: () => Promise<unknown> }>()
+    gates.set(url, gate)
+    return gate.promise
+  })
+  const mk = (west: number): PrefetchableFrame => ({
+    bounds: { west, south: 33, east: west + 12, north: 43 },
+    product: 'reflectivity',
+    radar: 'KDDC',
+    time: '2026-12-25T00:03:21Z',
+  })
+  prefetcher.preloadAll([mk(-112)], world, 8, urlFor)
+  assert.equal(started.length, MAX_PRELOAD_CONCURRENCY)
+  // Resetting while preload fetches are in flight must not drive
+  // the scavenger count negative when their finally blocks run.
+  prefetcher.reset()
+  for (const gate of gates.values()) gate.resolve({ arrayBuffer: () => Promise.resolve() })
   await new Promise((r) => setTimeout(r, 20))
-  assert.ok(started.slice(MAX_PREFETCH_CONCURRENCY).some((u) => u.startsWith('-88/')))
+  prefetcher.preloadAll([mk(-112)], world, 8, urlFor)
+  assert.equal(started.length, MAX_PRELOAD_CONCURRENCY * 2, 'cap intact after reset')
 })
 
 test('prefetch promotes pending preload tiles ahead of the rest of the preload queue', async () => {
@@ -205,22 +231,23 @@ test('prefetch promotes pending preload tiles ahead of the rest of the preload q
     radar: 'KDDC',
     time: '2026-12-25T00:03:21Z',
   })
-  // Preload all three; the cap fills with the first frame's tiles
-  // and the other two wait deep in the preload queue.
+  // Preload all three; only the scavenger slots start, all from
+  // the first frame, and the other two wait deep in the queue.
   prefetcher.preloadAll([mk(-112), mk(-88), mk(-64)], world, 8, urlFor)
-  assert.equal(started.length, MAX_PREFETCH_CONCURRENCY)
+  assert.equal(started.length, MAX_PRELOAD_CONCURRENCY)
   assert.ok(started.every((u) => u.startsWith('-112/')))
   // A near prefetch for the third frame (already `seen` as preload
   // work) must jump it to the front instead of being a no-op.
   const promoted = prefetcher.prefetch([mk(-64)], world, 8, urlFor)
   assert.ok(promoted.length > 0)
-  // Free one slot: the next tile started must be from the near frame,
-  // not the second preload frame.
+  // Near work fills the remaining slots immediately; a promoted
+  // tile must start, not the second preload frame.
+  assert.ok(started.slice(MAX_PRELOAD_CONCURRENCY).some((u) => u.startsWith('-64/')))
   gates.get(started[0])!.resolve({ arrayBuffer: () => Promise.resolve() })
   await new Promise((r) => setTimeout(r, 20))
   assert.ok(
-    started.slice(MAX_PREFETCH_CONCURRENCY).some((u) => u.startsWith('-64/')),
-    `expected a promoted -64 tile, started: ${started.slice(MAX_PREFETCH_CONCURRENCY).join(', ')}`,
+    started.slice(MAX_PRELOAD_CONCURRENCY).some((u) => u.startsWith('-64/')),
+    `expected a promoted -64 tile, started: ${started.slice(MAX_PRELOAD_CONCURRENCY).join(', ')}`,
   )
   assert.ok(
     !started.slice(MAX_PREFETCH_CONCURRENCY).some((u) => u.startsWith('-88/')),

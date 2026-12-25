@@ -26,6 +26,13 @@ const SPEEDS: Record<string, number> = { '0.5': 2400, '1': 1200, '2': 600, '4': 
 // forward — warming just 1 behind made every backward step cold.
 const PREFETCH_DIRECTION = 4
 const PREFETCH_OPPOSITE = 1
+// Loop length, RadarScope-style: the display is the most recent 40
+// volumes, whatever lookback the window selector asks for. The
+// 24 h window used to return ~207 frames, which is what made a
+// station switch feel like warming a day of weather; 40 frames is
+// ~3 h at a 5-minute scan rate and keeps preload, scrubbing and
+// the backend warm all bounded by the same number.
+const MAX_LOOP_FRAMES = 40
 
 const $ = <T extends HTMLElement>(sel: string) => {
   const el = document.querySelector<T>(sel)
@@ -106,7 +113,12 @@ let lastPrefetchIndex: number | null = null
 /// already skipped past. Prefetching is viewport-scoped, so a pan
 /// re-warms for the new view via the `moveend` handler.
 function prefetchAround(index: number) {
-  if (!map || frames.length === 0) return
+  // While a flyTo (station change) is still animating, getBounds()
+  // is a viewport between the old and new station: prefetching
+  // against it enqueues tiles for a view that will never be shown
+  // and `seen` marks them done. The moveend handler re-runs this
+  // once the fly settles, against the real bounds.
+  if (!map || frames.length === 0 || map.isMoving()) return
   const bounds = map.getBounds()
   const view: LatLonBounds = {
     west: bounds.getWest(),
@@ -140,7 +152,13 @@ function prefetchAround(index: number) {
 /// prefetching still jumps the queue; a pan/zoom re-runs this and
 /// only fetches tiles not already seen.
 function preloadSlideshow() {
-  if (!map || frames.length === 0) return
+  // Same mid-flight guard as prefetchAround: the moveend handler
+  // re-runs this with settled bounds. Without it, a station change
+  // preloaded against the old station's viewport (usually zero
+  // intersecting tiles), leaving the new station's preload to the
+  // moveend alone — and, via the `!progress` check in the poll
+  // below, firing the bulk warm immediately instead of deferring.
+  if (!map || frames.length === 0 || map.isMoving()) return
   const bounds = map.getBounds()
   const view: LatLonBounds = {
     west: bounds.getWest(),
@@ -159,6 +177,10 @@ function preloadSlideshow() {
 /// placeholder is only a fallback for frames whose tiles are not
 /// warmed yet. `null` while no warm is pending.
 let deferredWarm: { radarId: string; deadline: number } | null = null
+// Fallback only when no preload job ever started (e.g. the settled
+// viewport does not intersect the station at all). A running preload
+// on a cold 24 h window takes ~90 s, so the old 20 s deadline fired
+// the bulk warm straight into the middle of it.
 const WARM_DEFER_MS = 20_000
 
 /// Ask the backend to pre-render every frame in the window's
@@ -167,8 +189,17 @@ const WARM_DEFER_MS = 20_000
 function warmBackendFrames(radarId: string) {
   const base = import.meta.env.VITE_API_BASE ?? ''
   void fetch(
-    `${base}/api/warm?radar=${encodeURIComponent(radarId)}&product=${encodeURIComponent(product)}&hours=${windowHours}&size=512`,
+    `${base}/api/warm?radar=${encodeURIComponent(radarId)}&product=${encodeURIComponent(product)}&hours=${windowHours}&limit=${MAX_LOOP_FRAMES}&size=512`,
   ).catch(() => { /* warming is a best-effort cache fill */ })
+}
+
+/// Tell the backend to stop warming any other station's window.
+/// The previous station's warm is fire-and-forget, so without this
+/// it keeps decoding/rendering its frames while the new station's
+/// tiles are cold. Fire-and-forget: warming is a best-effort fill.
+function cancelOtherWarms(radarId: string) {
+  const base = import.meta.env.VITE_API_BASE ?? ''
+  void fetch(`${base}/api/warm/cancel?radar=${encodeURIComponent(radarId)}`).catch(() => {})
 }
 
 /// The one and only basemap: Esri World Dark Gray (free, key-less).
@@ -410,6 +441,12 @@ function clearDisplayedFrames() {
   if (map?.getLayer(FRAME_LAYER)) map.removeLayer(FRAME_LAYER)
   if (map?.getSource(FRAME_SOURCE)) map.removeSource(FRAME_SOURCE)
   prefetcher.reset()
+  // A pending deferred warm belongs to the station being replaced:
+  // firing it after the switch would render the old station's
+  // window on the backend while the new station's tiles are cold,
+  // competing through the shared render semaphore.
+  deferredWarm = null
+  lastPrefetchIndex = null
   frames = []
   index = 0
   currentTiles = null
@@ -424,7 +461,7 @@ function clearDisplayedFrames() {
 const frameLoader = new FrameLoader<Frame[]>(
   (key, signal) => {
     const [radarId, frameProduct, hours] = key.split('|')
-    return listFrames(radarId, frameProduct, { hours: Number(hours) }, signal)
+    return listFrames(radarId, frameProduct, { hours: Number(hours), limit: MAX_LOOP_FRAMES }, signal)
   },
   {
     onStart: (key) => {
@@ -452,9 +489,10 @@ const frameLoader = new FrameLoader<Frame[]>(
       displayedKey = key
       if (wasPlaying) setPlaying(true)
       setStatus(null)
-      // Preload this viewport's tiles for the whole window so
-      // playback/scrubbing flows on caches; bulk whole-frame
-      // warming follows once the preload lands (see deferredWarm).
+      // Preload this viewport's tiles for the loop (at most 40
+      // frames) so playback/scrubbing flows on caches; bulk
+      // whole-frame warming follows once the preload lands
+      // (see deferredWarm).
       deferredWarm = { radarId, deadline: Date.now() + WARM_DEFER_MS }
       preloadSlideshow()
     },
@@ -483,6 +521,10 @@ function selectRadar(id: string, fly = true) {
   if (fly && map) map.flyTo({ center: [radar.lon, radar.lat], zoom: 6, essential: true })
   setRadarMarker(radar)
   updateStationButtonsActive()
+  // Stop the previous station's bulk warm before its frames are
+  // even requested; it would otherwise keep rendering while this
+  // station's tiles are cold.
+  cancelOtherWarms(id)
   loadFrames(id)
 }
 
@@ -641,7 +683,21 @@ async function init() {
   // after WARM_DEFER_MS so placeholders still get filled.
   setInterval(() => {
     const progress = prefetcher.preloadProgress()
-    if (deferredWarm && (!progress || progress.done >= progress.total || Date.now() >= deferredWarm.deadline)) {
+    // Only release the warm once a preload job for the current
+    // station has actually completed, or the fallback deadline
+    // passes. `!progress` is not “done”: it also means the preload
+    // never enqueued anything (e.g. it ran against a mid-flight
+    // viewport and was skipped), and firing the warm then put the
+    // bulk whole-frame renders on the backend at the same instant
+    // as the new station's first tiles.
+    // Release the warm only when a preload job for the current
+    // station has actually completed, or when no preload job ever
+    // started and the fallback deadline passes. A running preload
+    // (`progress !== null`) is never interrupted by the deadline:
+    // on a cold 24 h window it takes ~90 s, and firing the bulk
+    // whole-frame renders at 20 s put them on the backend at the
+    // same instant as the new station's still-cold tiles.
+    if (deferredWarm && ((progress !== null && progress.done >= progress.total) || (progress === null && Date.now() >= deferredWarm.deadline))) {
       warmBackendFrames(deferredWarm.radarId)
       deferredWarm = null
     }

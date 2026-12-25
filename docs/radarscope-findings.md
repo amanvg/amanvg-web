@@ -10,5 +10,5 @@ Evidence: `/Applications/RadarScope.app` v5.8 (com.basevelocity.RadarScope), bin
   - Level II volume files processed **on-device** for cross-sections (`RadarVolume.createCrossSection`, `radialsFor`) — Tier Two feature with 30-yr archive
   - Storm reports: `mping.ou.edu` (U. Oklahoma); maps: Mapbox (Pro) + MapKit/OpenMapTiles + PROJ
 - **Data format:** standard NEXRAD Level III image products (`NidsImage`: productCode, radialAngles, numRangeBins, kmPerPixel, projection, symbology) + GeoJSON + protobuf.
-- **Monetization:** server-driven `FeatureFlags` + IAP tiers. Free tier = 6-frame loops, classic products. The paywall exists mostly because *they pay to process and serve feeds* — we can go straight to the public sources they themselves use as fallbacks.
+- **Monetization:** server-driven `FeatureFlags` + IAP tiers. Loop length defaults to 6 frames and is user-configurable; the current maximum for tiled products is 40 frames (RadarScope 5.6.2 changelog). The paywall exists mostly because *they pay to process and serve feeds* — we can go straight to the public sources they themselves use as fallbacks.
 - **Fidelity checklist:** their bundled help docs enumerate the full product catalog (reflectivity / velocity / precip / dual-pol / classic / TDWR / international) and a custom color-palette spec. NWS standard palettes are public domain.

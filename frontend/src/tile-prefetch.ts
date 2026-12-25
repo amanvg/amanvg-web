@@ -98,6 +98,15 @@ export function tilesForView(
 /// still saturating the backend's render capacity.
 export const MAX_PREFETCH_CONCURRENCY = 4
 
+/// Sub-cap for whole-window `preloadAll` work. Preloading the
+/// entire history is scavenging, not urgency: what the user sees
+/// next is the current viewport × the next few frames in the
+/// direction of travel. Near batches may use all 4 slots; preload
+/// work may only ever use 2, so a cold station's ~90 s whole-window
+/// pass never starves the frame on screen (or the near frames
+/// about to replace it) of a connection or a backend decode.
+export const MAX_PRELOAD_CONCURRENCY = 2
+
 export type TileResponse = { arrayBuffer(): Promise<unknown> }
 export type TileFetch = (url: string, signal: AbortSignal) => Promise<TileResponse>
 
@@ -134,6 +143,8 @@ export class TilePrefetcher {
   private readonly pendingNear: Pending[] = []
   private readonly pendingPreload: Pending[] = []
   private readonly active = new Map<string, AbortController>()
+  /** Number of `active` entries belonging to a preload job. */
+  private activePreload = 0
   /** Progress of the most recent `preloadAll` batch, if any. */
   private preloadJob: { id: number; done: number; total: number } | null = null
   private nextJobId = 0
@@ -156,6 +167,7 @@ export class TilePrefetcher {
     // Clear the tracking too, so a prefetch right after reset() can
     // re-enqueue URLs whose aborted fetches haven't settled yet.
     this.active.clear()
+    this.activePreload = 0
     this.preloadJob = null
   }
 
@@ -279,8 +291,13 @@ export class TilePrefetcher {
 
   private pump() {
     while (this.active.size < MAX_PREFETCH_CONCURRENCY) {
-      const next = this.pendingNear.shift() ?? this.pendingPreload.shift()
+      // Near work first, always: it is what the next few frames
+      // need. Preload work only fills slots the near queue cannot
+      // use, and only up to its scavenger cap.
+      const next = this.pendingNear.shift()
+        ?? (this.activePreload < MAX_PRELOAD_CONCURRENCY ? this.pendingPreload.shift() : undefined)
       if (!next) return
+      if (next.kind === 'preload') this.activePreload++
       this.active.set(next.url, next.controller)
       // Consume the body so the download actually completes (and the
       // backend renders + disk-caches the tile); never await it here.
@@ -291,9 +308,14 @@ export class TilePrefetcher {
           /* MapLibre will retry this tile itself when the frame shows. */
         })
         .finally(() => {
-          this.active.delete(next.url)
-          if (next.kind === 'preload' && this.preloadJob && next.job === this.preloadJob.id) {
-            this.preloadJob.done++
+          // `delete` returning false means reset() already cleared
+          // the tracking (and zeroed activePreload); don't decrement
+          // a second time for an aborted fetch.
+          if (this.active.delete(next.url) && next.kind === 'preload') {
+            this.activePreload--
+            if (this.preloadJob && next.job === this.preloadJob.id) {
+              this.preloadJob.done++
+            }
           }
           this.pump()
         })

@@ -24,11 +24,12 @@ GET /api/frames?product=reflectivity&radar=KDDC&hours=24
 GET /api/warm?product=reflectivity&radar=KDDC&hours=24&size=512
   -> { status: "warming" | "already_warming", total }
   Background-pre-renders the whole-frame PNG (size clamped to
-  256..=1024, default 512 = the frontend placeholder size) for every
-  scan in the trailing window into the frame cache; returns
-  immediately. A repeated call for a window already warming is a
-  no-op. Tiles are not warmed here (the frontend preloads the
-  viewport tiles itself).
+  256..=1024, default 512 = the frontend placeholder size) for the
+  newest `?limit=` (default 400, clamped 1..=400) scans in the
+  trailing window into the frame cache; returns immediately. A
+  repeated call for a window already warming is a no-op. Tiles are
+  not warmed here (the frontend preloads the viewport tiles itself).
+  The frontend warms with `limit=40`, matching its loop cap.
 
 GET /api/frame.png?product=reflectivity&radar=KDDC&time=2026-12-25T04:53:00Z
   -> image/png, georeferenced by construction; 1024x1024 by default

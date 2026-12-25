@@ -11,5 +11,4 @@
 ## Performance: 24 h load & playback
 
 1. Make loading a long frame history faster by fetching its daily listings together and reusing recent listings.
-2. Shorten the 24-hour replay by skipping some scans in that long view while keeping every scan for the 1-hour and 6-hour views.
-3. Mark the displayed frames as stale while a refresh of the current radar is in flight so a slow refresh never looks like fresh data.
+2. Mark the displayed frames as stale while a refresh of the current radar is in flight so a slow refresh never looks like fresh data.

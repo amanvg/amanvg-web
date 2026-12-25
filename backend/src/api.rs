@@ -17,10 +17,11 @@
 //! the site's nominal 230 km coverage extent is only a fallback when a
 //! volume cannot be decoded.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Context};
 use axum::{
@@ -54,10 +55,60 @@ pub struct AppState {
     pub decoded: DecodeCache,
     /// Single-flight rendered-PNG production (see [`RenderFlights`]).
     pub renders: RenderFlights,
-    /// Warm runs in flight, keyed by `radar|product|hours|size`, so a
+    /// Warm runs in flight, keyed by `radar|product|hours|limit|size`, so a
     /// repeated `/api/warm` for the same window joins the running
     /// warm instead of starting a second one.
-    pub warming: Arc<tokio::sync::Mutex<HashSet<String>>>,
+    pub warming: WarmJobs,
+}
+
+/// Warm runs in flight, each with a cancellation flag its tasks
+/// check per scan. A warm for another station must not keep
+/// rendering (and decoding volumes, evicting the decoded-volume
+/// cache) after the user has switched away: foreground tiles for
+/// the new station queue behind it through the shared render
+/// semaphore. Starting a warm for one radar cancels every warm
+/// for a different radar; `/api/warm/cancel` does the same on a
+/// station change, before the new station's warm even starts.
+#[derive(Clone, Default)]
+pub struct WarmJobs {
+    inner: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+}
+
+impl WarmJobs {
+    /// Register `key`; returns its cancel flag, or `None` if a warm
+    /// for `key` is already running.
+    fn start(&self, key: &str) -> Option<Arc<AtomicBool>> {
+        let mut jobs = self.inner.lock().ok()?;
+        if jobs.contains_key(key) {
+            return None;
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        jobs.insert(key.to_string(), Arc::clone(&flag));
+        Some(flag)
+    }
+
+    /// Cancel every running warm except those for `radar` (keys are
+    /// `radar|product|hours|limit|size`).
+    fn cancel_others(&self, radar: &str) {
+        if let Ok(jobs) = self.inner.lock() {
+            for (key, flag) in jobs.iter() {
+                if key.split('|').next() != Some(radar) {
+                    flag.store(true, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+
+    /// Forget `key`, but only if it still maps to `flag` (a newer
+    /// warm for the same key must not be forgotten by an older run
+    /// finishing late).
+    fn finish(&self, key: &str, flag: &Arc<AtomicBool>) {
+        if let Ok(mut jobs) = self.inner.lock() {
+            if jobs.get(key).is_some_and(|f| Arc::ptr_eq(f, flag)) {
+                jobs.remove(key);
+            }
+        }
+    }
 }
 
 /// Decoded Level II volumes, shared by all tile requests for the same
@@ -239,9 +290,25 @@ impl RenderFlights {
         }
     }
 
+    /// Take a render slot for one `spawn_blocking` render. Callers
+    /// acquire this only around the render itself, never around
+    /// listing/fetch/decode: those run on the blocking pool and are
+    /// shared through [`DecodeCache`], so gating them behind the
+    /// render semaphore serialized every volume decode through 4-8
+    /// permits and let warm/bounds work queue foreground tiles
+    /// behind decodes they had nothing to do with.
+    pub async fn acquire_render(&self) -> tokio::sync::OwnedSemaphorePermit {
+        Arc::clone(&self.inner.semaphore)
+            .acquire_owned()
+            .await
+            .expect("render semaphore is never closed")
+    }
+
     /// Render `key` once, sharing the outcome with concurrent
     /// callers. `produce` renders *and* stores the PNG in the disk
-    /// cache before returning its bytes.
+    /// cache before returning its bytes. Only the leader runs
+    /// `produce`; waiters share its result without consuming
+    /// capacity.
     pub async fn coalesced(
         &self,
         key: String,
@@ -269,9 +336,6 @@ impl RenderFlights {
         let leader_key = key.clone();
         let leader_flight = Arc::clone(&flight);
         tokio::spawn(async move {
-            // Only the leader takes a render slot; waiters share its
-            // result without consuming capacity.
-            let _permit = Arc::clone(&leader_inner.semaphore).acquire_owned().await;
             let result = produce.await;
             let shared: RenderOutcome = Arc::new(result);
             *leader_flight.result.lock().await = Some(shared);
@@ -297,6 +361,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/radars", get(list_radars))
         .route("/api/frames", get(list_frames))
         .route("/api/warm", get(warm_frames))
+        .route("/api/warm/cancel", get(cancel_warm))
         .route("/api/frame.png", get(frame_png))
         .route("/tiles/{product}/{radar}/{z}/{x}/{*tail}", get(tile_png))
         .with_state(Arc::new(state))
@@ -571,10 +636,11 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
         let frame_cache = state.frame_cache.clone();
         let decoded = state.decoded.clone();
         tokio::spawn(async move {
-            // Background only: 2 at a time, sharing the tile path's
-            // decode cache, so warming never starves foreground
-            // tile renders.
-            let semaphore = Arc::new(tokio::sync::Semaphore::new(2));
+            // Background only: 1 at a time, sharing the tile path's
+            // decode cache. Bounds are a nicety (nominal extents
+            // are close enough for the placeholder), so they get
+            // the smallest background budget on a station switch.
+            let semaphore = Arc::new(tokio::sync::Semaphore::new(1));
             let mut handles = Vec::with_capacity(uncached.len());
             for scan in uncached {
                 let fetcher = fetcher.clone();
@@ -619,7 +685,7 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
 
 /// How many uncached scans a listing warms exact bounds for in the
 /// background (newest first). See the warmer in `list_frames`.
-const MAX_WARM_SCANS: usize = 12;
+const MAX_WARM_SCANS: usize = 6;
 
 /// All scans in the trailing `hours` window, newest first, across
 /// every UTC date the window touches (1..=3 for hours <= 72).
@@ -650,6 +716,10 @@ struct WarmQuery {
     radar: Option<String>,
     /// Trailing window in hours (default 24); clamped to 1..=72.
     hours: Option<u32>,
+    /// Newest scans to warm (default 400); clamped to 1..=400.
+    /// The frontend passes the loop cap (40) so warming covers
+    /// exactly the frames on display, not the whole lookback.
+    limit: Option<u32>,
     /// Whole-frame PNG size to pre-render (default 512, the
     /// frontend placeholder size, clamped to 256..=1024).
     size: Option<u32>,
@@ -678,25 +748,27 @@ async fn warm_frames(State(state): State<Arc<AppState>>, Query(q): Query<WarmQue
         Err(e) => return api_error(StatusCode::BAD_REQUEST, &e.to_string()),
     };
     let hours = q.hours.unwrap_or(24).clamp(1, 72);
+    let limit = q.limit.unwrap_or(400).clamp(1, 400) as usize;
     let size = q.size.unwrap_or(512).clamp(256, 1024);
-    let scans = match collect_window(&state.fetcher, &site, hours, 400).await {
+    let scans = match collect_window(&state.fetcher, &site, hours, limit).await {
         Ok(s) => s,
         Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
-    let key = format!("{site}|{}|{hours}|{size}", product.as_str());
-    {
-        let mut warming = state.warming.lock().await;
-        if !warming.insert(key.clone()) {
-            return Json(serde_json::json!({ "status": "already_warming", "total": scans.len() }))
-                .into_response();
-        }
-    }
+    let key = format!("{site}|{}|{hours}|{limit}|{size}", product.as_str());
+    let Some(cancel) = state.warming.start(&key) else {
+        return Json(serde_json::json!({ "status": "already_warming", "total": scans.len() }))
+            .into_response();
+    };
+    // The user has moved to this radar's window: any warm still
+    // rendering another station's frames is now pure competition.
+    state.warming.cancel_others(&site);
     let total = scans.len();
     let fetcher = state.fetcher.clone();
     let frame_cache = state.frame_cache.clone();
     let decoded = state.decoded.clone();
     let renders = state.renders.clone();
-    let warming = Arc::clone(&state.warming);
+    let warming = state.warming.clone();
+    let cancel = Arc::clone(&cancel);
     tokio::spawn(async move {
         // Background only: 2 at a time. Rendering goes through the
         // shared single-flight (and its bounded render slots) so a
@@ -710,13 +782,18 @@ async fn warm_frames(State(state): State<Arc<AppState>>, Query(q): Query<WarmQue
             let renders = renders.clone();
             let semaphore = Arc::clone(&semaphore);
             let site = site.clone();
+            let cancel = Arc::clone(&cancel);
             handles.push(tokio::spawn(async move {
+                if cancel.load(Ordering::Relaxed) {
+                    return; // Superseded by a warm for another radar.
+                }
                 let _permit = semaphore.acquire_owned().await.ok();
                 let key = frame_cache_key(&scan.site, &scan.time, product, size);
                 if frame_cache.meta(&key).is_some() {
                     return; // Already rendered; the cache is immutable.
                 }
                 let scan_key = key.clone();
+                let render_flights = renders.clone();
                 let _ = renders
                     .coalesced(
                         key,
@@ -726,14 +803,17 @@ async fn warm_frames(State(state): State<Arc<AppState>>, Query(q): Query<WarmQue
                                 .await
                                 .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
                             let site = site.clone();
-                            let frame = tokio::task::spawn_blocking(move || {
-                                render_frame_from_scan(&decoded_scan, &site, product, size)
-                            })
-                            .await
-                            .map_err(|e| {
-                                (StatusCode::BAD_GATEWAY, format!("render task failed: {e}"))
-                            })?
-                            .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                            let frame = {
+                                let _render_permit = render_flights.acquire_render().await;
+                                tokio::task::spawn_blocking(move || {
+                                    render_frame_from_scan(&decoded_scan, &site, product, size)
+                                })
+                                .await
+                                .map_err(|e| {
+                                    (StatusCode::BAD_GATEWAY, format!("render task failed: {e}"))
+                                })?
+                                .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?
+                            };
                             let _ = frame_cache.store(
                                 &scan_key,
                                 &frame.png,
@@ -750,9 +830,30 @@ async fn warm_frames(State(state): State<Arc<AppState>>, Query(q): Query<WarmQue
         for handle in handles {
             let _ = handle.await;
         }
-        warming.lock().await.remove(&key);
+        warming.finish(&key, &cancel);
     });
     Json(serde_json::json!({ "status": "warming", "total": total })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct WarmCancelQuery {
+    radar: Option<String>,
+}
+
+/// `GET /api/warm/cancel?radar=KDIX` — cancel every in-flight warm
+/// except for `radar`. The frontend calls this on a station change:
+/// the previous station's warm may still be rendering its window
+/// while the new station's tiles are cold, and the new station's own
+/// warm is not due until its preload lands.
+async fn cancel_warm(State(state): State<Arc<AppState>>, Query(q): Query<WarmCancelQuery>) -> Response {
+    let Some(radar) = q.radar.as_deref() else {
+        return api_error(StatusCode::BAD_REQUEST, "radar query parameter is required");
+    };
+    let Ok(site) = validate_site(radar) else {
+        return api_error(StatusCode::BAD_REQUEST, "unknown radar site");
+    };
+    state.warming.cancel_others(&site);
+    Json(serde_json::json!({ "status": "cancelled_others", "radar": site })).into_response()
 }
 
 /// Cache key for a volume's exact bounds (JSON body in the frame cache).
@@ -940,6 +1041,7 @@ async fn frame_png(
     let fetcher = state.fetcher.clone();
     let decoded_cache = state.decoded.clone();
     let frame_cache = state.frame_cache.clone();
+    let render_flights = state.renders.clone();
     let render_key = key.clone();
     let rendered = state
         .renders
@@ -954,18 +1056,22 @@ async fn frame_png(
                 };
                 // Decode once per volume, shared with this frame's
                 // tiles (the placeholder + tile path previously
-                // decoded the volume twice).
+                // decoded the volume twice). The render slot is only
+                // taken for the render below, not the decode.
                 let decoded = decoded_cache
                     .get(&fetcher, &scan)
                     .await
                     .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
                 let site_for_render = site.clone();
-                let frame = tokio::task::spawn_blocking(move || {
-                    render_frame_from_scan(&decoded, &site_for_render, product, size)
-                })
-                .await
-                .map_err(|e| (StatusCode::BAD_GATEWAY, format!("render task failed: {e}")))?
-                .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                let frame = {
+                    let _render_permit = render_flights.acquire_render().await;
+                    tokio::task::spawn_blocking(move || {
+                        render_frame_from_scan(&decoded, &site_for_render, product, size)
+                    })
+                    .await
+                    .map_err(|e| (StatusCode::BAD_GATEWAY, format!("render task failed: {e}")))?
+                    .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?
+                };
                 let _ = frame_cache.store(
                     &render_key,
                     &frame.png,
@@ -1087,6 +1193,7 @@ async fn tile_png(
     let fetcher = state.fetcher.clone();
     let decoded_cache = state.decoded.clone();
     let frame_cache = state.frame_cache.clone();
+    let render_flights = state.renders.clone();
     let render_key = key.clone();
     let rendered = state
         .renders
@@ -1101,18 +1208,22 @@ async fn tile_png(
                 };
                 // Decode once per volume (shared with the other
                 // tiles of this frame); only the 256x256 render
-                // below is per tile.
+                // below is per tile. The render slot is only taken
+                // for that render, not the decode.
                 let decoded = decoded_cache
                     .get(&fetcher, &scan)
                     .await
                     .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
                 let site = site.clone();
-                let tile = tokio::task::spawn_blocking(move || {
-                    render_tile_from_scan(&decoded, &site, product, z, x, y)
-                })
-                .await
-                .map_err(|e| (StatusCode::BAD_GATEWAY, format!("render task failed: {e}")))?
-                .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                let tile = {
+                    let _render_permit = render_flights.acquire_render().await;
+                    tokio::task::spawn_blocking(move || {
+                        render_tile_from_scan(&decoded, &site, product, z, x, y)
+                    })
+                    .await
+                    .map_err(|e| (StatusCode::BAD_GATEWAY, format!("render task failed: {e}")))?
+                    .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?
+                };
                 debug_assert_eq!((tile.width, tile.height), (TILE_SIZE, TILE_SIZE));
                 let _ = frame_cache.store(
                     &render_key,
@@ -1164,7 +1275,7 @@ pub fn app(fetcher: Fetcher, frame_cache: DiskCache) -> Router {
         frame_cache,
         decoded: DecodeCache::new(),
         renders: RenderFlights::new(),
-        warming: Arc::new(tokio::sync::Mutex::new(HashSet::new())),
+        warming: WarmJobs::default(),
     })
 }
 
@@ -1238,6 +1349,21 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn warm_jobs_dedupe_cancel_others_and_finish_by_flag() {
+        let jobs = WarmJobs::default();
+        let kddc = jobs.start("KDDC|reflectivity|24|512").unwrap();
+        assert!(jobs.start("KDDC|reflectivity|24|512").is_none(), "duplicate warm joins the running one");
+        let kdix = jobs.start("KDIX|reflectivity|24|512").unwrap();
+        jobs.cancel_others("KDIX");
+        assert!(kddc.load(Ordering::Relaxed), "other radar's warm is cancelled");
+        assert!(!kdix.load(Ordering::Relaxed), "current radar's warm is untouched");
+        jobs.finish("KDIX|reflectivity|24|512", &kddc);
+        assert!(jobs.start("KDIX|reflectivity|24|512").is_none(), "stale finish must not forget the newer job");
+        jobs.finish("KDIX|reflectivity|24|512", &kdix);
+        assert!(jobs.start("KDIX|reflectivity|24|512").is_some(), "finished warm can be started again");
     }
 
     #[test]
