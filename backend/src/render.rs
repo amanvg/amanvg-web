@@ -53,25 +53,31 @@ pub struct Frame {
     pub height: u32,
 }
 
-/// NWS-standard reflectivity palette (dBZ → hex), as used on weather.gov
-/// radar imagery: light blue/cyan for light rain through greens, yellow,
-/// orange and red to magenta and white for extreme values. This is the
-/// single source of truth for reflectivity color — `frontend/src/colorbar.ts`
-/// is regenerated from [`nws_reflectivity_scale`] and must stay in sync.
+/// Reflectivity palette (dBZ → hex): dark teal for light rain through
+/// teal-green and green, yellow, orange and red to magenta and white
+/// for extreme values. This is the single source of truth for
+/// reflectivity color — `frontend/src/colorbar.ts` is regenerated
+/// from [`reflectivity_scale`] and must stay in sync.
 ///
 /// Thresholds are 5 dBZ steps; a value takes the color of the highest
 /// level at or below it. Hex values are 8-digit `#RRGGBBAA` so the
 /// frontend's hex strings match the rendered bytes exactly.
 ///
-/// Alpha ramps in at the low end, mirroring RadarScope's `BR.pal`
-/// (5 dBZ → 51, 10 → 102, 15 → 170, 20+ → 255), instead of drawing
-/// fully opaque black below 5 dBZ: the 0 level is fully transparent,
-/// so light returns let the basemap show through.
-pub const NWS_REFLECTIVITY: &[(f32, &str)] = &[
+/// The low end is deliberately dark teal/grey-green, not the NWS
+/// bright cyan/blue at 5–15 dBZ: over the dark basemap the blue
+/// washed out and read as snow/ice instead of rain. The alpha ramp
+/// keeps the shape of RadarScope's `BR.pal` (transparent below 5 dBZ,
+/// full opacity at 20+), but with a higher floor (5 dBZ → 127,
+/// 10 → 170, 15 → 217): the original 51/102 multiplied by the
+/// layer's 0.85 `raster-opacity` left light rain almost invisible.
+/// The ramp stays baked in (rather than decoupling it from the
+/// opacity slider) so every consumer of the tiles sees the same
+/// low-end visibility; the slider still scales the whole layer.
+pub const REFLECTIVITY_PALETTE: &[(f32, &str)] = &[
     (0.0, "#00000000"),
-    (5.0, "#00c8ff33"),
-    (10.0, "#0080ff66"),
-    (15.0, "#0000ffaa"),
+    (5.0, "#357f727f"),
+    (10.0, "#3fae86aa"),
+    (15.0, "#62c153d9"),
     (20.0, "#00ff00ff"),
     (25.0, "#40ff40ff"),
     (30.0, "#00c800ff"),
@@ -92,22 +98,23 @@ fn hex_color(hex: &str) -> Color {
     Color::from_rgba8([byte(1), byte(3), byte(5), byte(7)])
 }
 
-/// The NWS reflectivity scale from [`NWS_REFLECTIVITY`].
-pub fn nws_reflectivity_scale() -> DiscreteColorScale {
+/// The reflectivity scale from [`REFLECTIVITY_PALETTE`].
+pub fn reflectivity_scale() -> DiscreteColorScale {
     DiscreteColorScale::new(
-        NWS_REFLECTIVITY
+        REFLECTIVITY_PALETTE
             .iter()
             .map(|(value, hex)| ColorScaleLevel::new(*value, hex_color(hex)))
             .collect(),
     )
-    .expect("NWS_REFLECTIVITY thresholds are finite and non-empty")
+    .expect("REFLECTIVITY_PALETTE thresholds are finite and non-empty")
 }
 
-/// Render scale for `product`: the NWS palette for reflectivity, the
-/// `nexrad` crate's diverging scale for velocity (and any other moment).
+/// Render scale for `product`: [`REFLECTIVITY_PALETTE`] for
+/// reflectivity, the `nexrad` crate's diverging scale for velocity
+/// (and any other moment).
 pub fn product_scale(product: Product) -> ColorScale {
     match product {
-        Product::Reflectivity => nws_reflectivity_scale().into(),
+        Product::Reflectivity => reflectivity_scale().into(),
         _ => default_scale(product),
     }
 }
@@ -196,7 +203,7 @@ fn sweep_options(
 /// Decode `bytes` (one Level II volume) and render the lowest tilt's
 /// `product` as a square PNG of `size` × `size` pixels.
 ///
-/// Color uses [`product_scale`]: the NWS palette for reflectivity,
+/// Color uses [`product_scale`]: [`REFLECTIVITY_PALETTE`] for reflectivity,
 /// the crate's diverging scale for velocity.
 pub fn render_product(bytes: &[u8], site: &str, product: Product, size: u32) -> Result<Frame> {
     if size == 0 {
@@ -343,25 +350,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nws_reflectivity_scale_matches_table() {
-        let scale = nws_reflectivity_scale();
+    fn reflectivity_scale_matches_table() {
+        let scale = reflectivity_scale();
         // Highest threshold at or below the value wins. Below 5 dBZ is
-        // fully transparent; alpha ramps in through 15 dBZ (BR.pal).
+        // fully transparent; alpha ramps in through 15 dBZ, with a
+        // floor high enough to stay visible under the layer opacity.
         assert_eq!(scale.color(-1.0).to_rgba8(), [0, 0, 0, 0]);
         assert_eq!(scale.color(4.9).to_rgba8(), [0, 0, 0, 0]);
-        assert_eq!(scale.color(5.0).to_rgba8(), [0x00, 0xc8, 0xff, 51]);
-        assert_eq!(scale.color(9.9).to_rgba8(), [0x00, 0xc8, 0xff, 51]);
-        assert_eq!(scale.color(10.0).to_rgba8(), [0x00, 0x80, 0xff, 102]);
-        assert_eq!(scale.color(15.0).to_rgba8(), [0x00, 0x00, 0xff, 170]);
+        assert_eq!(scale.color(5.0).to_rgba8(), [0x35, 0x7f, 0x72, 127]);
+        assert_eq!(scale.color(9.9).to_rgba8(), [0x35, 0x7f, 0x72, 127]);
+        assert_eq!(scale.color(10.0).to_rgba8(), [0x3f, 0xae, 0x86, 170]);
+        assert_eq!(scale.color(15.0).to_rgba8(), [0x62, 0xc1, 0x53, 217]);
         assert_eq!(scale.color(20.0).to_rgba8(), [0x00, 0xff, 0x00, 255]);
         assert_eq!(scale.color(32.0).to_rgba8(), [0x00, 0xc8, 0x00, 255]);
         assert_eq!(scale.color(52.0).to_rgba8(), [0xff, 0x00, 0x00, 255]);
         assert_eq!(scale.color(99.0).to_rgba8(), [0xff, 0xff, 0xff, 255]);
-        assert_eq!(scale.levels().len(), NWS_REFLECTIVITY.len());
+        assert_eq!(scale.levels().len(), REFLECTIVITY_PALETTE.len());
     }
 
     #[test]
-    fn product_scale_uses_nws_only_for_reflectivity() {
+    fn product_scale_uses_palette_only_for_reflectivity() {
         assert!(matches!(
             product_scale(Product::Reflectivity),
             ColorScale::Discrete(_)

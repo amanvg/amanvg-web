@@ -7,7 +7,7 @@
 [Rust backend: "radard"]           axum HTTP service
   - fetch + disk-cache raw source data (good-citizen caching)
   - decode   (nexrad crate for Level II; GeoTIFF for MRMS)
-  - process  (composite reflectivity, colorize w/ NWS palettes)
+  - process  (composite reflectivity, colorize w/ reflectivity palette)
   - render   (georeferenced PNG frames now; slippy tiles in v1)
   - serve    (JSON API + images)
         |

@@ -1,6 +1,6 @@
 // Colorbars matching the backend's render scales exactly
 // (backend/src/render.rs `product_scale()`): reflectivity uses the
-// NWS palette in `NWS_REFLECTIVITY` (RGB hex copied verbatim, alpha
+// palette in `REFLECTIVITY_PALETTE` (RGB hex copied verbatim, alpha
 // copied from the `#RRGGBBAA` entries, so the legend matches the
 // rendered bytes); velocity uses nexrad-render `velocity_scale()`.
 // A value takes the color of the highest level at or below it. If the
@@ -40,9 +40,9 @@ export const PRODUCT_SCALES: Record<ProductId, ProductScale> = {
     max: 80, // last level 75 + one 5 dBZ step
     levels: [
       { value: 0, color: '#000000', alpha: 0 },
-      { value: 5, color: '#00c8ff', alpha: 51 },
-      { value: 10, color: '#0080ff', alpha: 102 },
-      { value: 15, color: '#0000ff', alpha: 170 },
+      { value: 5, color: '#357f72', alpha: 127 },
+      { value: 10, color: '#3fae86', alpha: 170 },
+      { value: 15, color: '#62c153', alpha: 217 },
       { value: 20, color: '#00ff00' },
       { value: 25, color: '#40ff40' },
       { value: 30, color: '#00c800' },

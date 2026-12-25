@@ -32,8 +32,8 @@ returned by `/api/frames` are rebased onto it.
   auto-refresh every 2 min (keeps the selected UTC time if it still exists).
 - Radar picker from `/api/radars`, text search, and ◎ Nearest via geolocation
   (`/api/radars?lat=&lon=`). `?radar=KDDC` deep-links a site.
-- Reflectivity colorbar matching the backend's NWS palette
-  (`render::NWS_REFLECTIVITY` in `backend/src/render.rs`, hex values
+- Reflectivity colorbar matching the backend's reflectivity palette
+  (`render::REFLECTIVITY_PALETTE` in `backend/src/render.rs`, hex values
   copied verbatim) and velocity matching `nexrad-render`'s
   `velocity_scale()` — see `src/colorbar.ts`. Regenerate from the
   backend scale if it changes; never edit one side alone.
