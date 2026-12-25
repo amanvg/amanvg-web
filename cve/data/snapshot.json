@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-24T22:51:53Z",
+ "generatedAt": "2026-12-25T05:57:31Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.23",
  "kevCount": 1867,
@@ -620,72 +620,6 @@
    "impact": "total",
    "cweId": "CWE-95",
    "cwe": "Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
-  },
-  {
-   "id": "CVE-2026-131914",
-   "vendor": "Idunno",
-   "product": "AntiCsrf",
-   "name": "Idunno AntiCsrf Deserialization of Untrusted Data Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-24",
-    "due": "2026-11-27",
-    "ransomware": false
-   },
-   "epss": 0.042,
-   "percentile": 0.916,
-   "cvss": 9.3,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:A",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-502",
-   "cwe": "Deserialization of untrusted data"
-  },
-  {
-   "id": "CVE-2026-132165",
-   "vendor": "Drupal",
-   "product": "Core",
-   "name": "Drupal Core Remote Code Execution Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-24",
-    "due": "2026-11-27",
-    "ransomware": false
-   },
-   "epss": 0.773,
-   "percentile": 0.996,
-   "cvss": 8.1,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-306",
-   "cwe": "Missing Authentication for Critical Function"
-  },
-  {
-   "id": "CVE-2026-132224",
-   "vendor": "Optimizely",
-   "product": "Web Experimentation",
-   "name": "Optimizely Web Experimentation External Control of Critical State Data Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-24",
-    "due": "2026-11-27",
-    "ransomware": false
-   },
-   "epss": 0.011,
-   "percentile": 0.681,
-   "cvss": 7.1,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:H/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:H/SI:H/SA:N",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-642",
-   "cwe": "External Control of Critical State Data"
   },
   {
    "id": "CVE-2026-133146",
@@ -1710,24 +1644,6 @@
    "cwe": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
   },
   {
-   "id": "CVE-2026-118898",
-   "vendor": "lasp-lang",
-   "product": "partisan",
-   "name": "partisan decodes peer-plane frames with binary_to_term before authentication, allowing a remote VM abort",
-   "published": "2026-11-25",
-   "kev": null,
-   "epss": 0.023,
-   "percentile": 0.846,
-   "cvss": 8.7,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "partial",
-   "cweId": "CWE-502",
-   "cwe": "Deserialization of Untrusted Data"
-  },
-  {
    "id": "CVE-2026-121827",
    "vendor": "Zohocorp",
    "product": "Applications Manager",
@@ -1852,6 +1768,24 @@
    "impact": "total",
    "cweId": "CWE-78",
    "cwe": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+  },
+  {
+   "id": "CVE-2026-132165",
+   "vendor": "Drupal",
+   "product": "Drupal core",
+   "name": "Drupal core - Highly critical - Remote code execution - SA-CORE-2026-017",
+   "published": "2026-11-26",
+   "kev": null,
+   "epss": 0.773,
+   "percentile": 0.996,
+   "cvss": 8.1,
+   "cvssVersion": "3.1",
+   "cvssVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "exploitation": "active",
+   "automatable": "no",
+   "impact": "total",
+   "cweId": "CWE-306",
+   "cwe": "Missing Authentication for Critical Function"
   },
   {
    "id": "CVE-2026-132192",
