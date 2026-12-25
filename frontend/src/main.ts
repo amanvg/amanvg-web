@@ -72,14 +72,17 @@ type BasemapId = 'dark' | 'light'
 
 /// Raster basemap styles. Dark is the default: radar colors read far
 /// better on near-black land. Both are free, key-less tile services
-/// (CARTO basemaps on top of OSM data; OSM directly for light).
+/// (Esri World Dark Gray; OSM directly for light). CARTO's
+/// basemaps.cartocdn.com used to be key-less but now serves dimmed
+/// "API KEY REQUIRED" watermark tiles without a key, so don't use it.
+/// Note Esri's tile order is {z}/{y}/{x}, not XYZ's {z}/{x}/{y}.
 function basemapStyle(id: BasemapId): maplibregl.StyleSpecification {
   const source = id === 'dark'
     ? {
         type: 'raster' as const,
-        tiles: ['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'],
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256,
-        attribution: '© OpenStreetMap contributors © CARTO',
+        attribution: 'Tiles © Esri — Source: Esri, HERE, Garmin, FAO, NOAA, USGS, NGA, CartoDB',
         maxzoom: 19,
       }
     : {
