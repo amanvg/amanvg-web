@@ -8,7 +8,7 @@ GET /api/radars
      Without coordinates `status` is "unknown" unless ?probe=true, which
      probes every site (bounded concurrency; listings are cached).
   Reflectivity renders use the NWS palette (`render::NWS_REFLECTIVITY`);
-  rendered PNGs are cached under a render version (`render=nws1`).
+  rendered PNGs are cached under a render version (`render=nws2`).
 
 GET /api/frames?product=reflectivity&radar=KDDC&limit=6
   -> [{ time: "2026-12-25T04:53:00Z", url: "/api/frame.png?...", bounds: {...}, product, radar }]

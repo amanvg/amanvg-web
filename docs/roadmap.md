@@ -29,8 +29,9 @@ vertical slices before new data sources.
    See `docs/data-tracks.md`. Higher risk than #3/#4 — do not start
    until the Level II path is exercised end-to-end.
 6. **Polish.** ✅ Done — PWA manifest + offline-shell service worker
-   (cache-first immutable tiles/frames, SWR radar list), dark CARTO
-   basemap (default, with a light-OSM switcher), NWS reflectivity
+   (cache-first immutable tiles/frames, SWR radar list), dark Esri
+   basemap (default, with a light-OSM switcher; CARTO replaced after
+   it started requiring a key for its free tiles), NWS reflectivity
    palette in `render::product_scale()` with `colorbar.ts` regenerated
    verbatim from `NWS_REFLECTIVITY` (frame/tile cache keys versioned
    `render=nws1`), single-flight coalescing in `Fetcher::get`, and
@@ -40,3 +41,33 @@ vertical slices before new data sources.
 
    Next: Track B (MRMS GRIB2 spike) if a national view is wanted,
    or the Tauri wrapper from `docs/architecture.md`.
+
+7. **Reflectivity rendering quality (RadarScope comparison, REA
+   2026-12-25).** ✅ Done — bilinear gate-value interpolation via shared `sweep_options()` in both render paths; `BR.pal` alpha ramp baked into `NWS_REFLECTIVITY` (`#RRGGBBAA`, transparent below 5 dBZ), `colorbar.ts` regenerated with alpha, `RENDER_VERSION` `nws1` → `nws2`. (c) continuous palette deferred; GPU value-texture + LUT remains the long-term alternative. RadarScope renders reflectivity much more smoothly
+   than ours because it does not pre-color PNGs: `RadarScopeCoreMetal`
+   uploads raw gate values as a Metal texture and keeps the palette as
+   a separate LUT (`AHRasterNode` ivars: `texture`, `lutBuffer`,
+   `numColors`, `linearSampler`, `nearestSampler`), applying it in a
+   fragment shader (`rasterShaderFragment` etc. in `default.metallib`)
+   at screen resolution. We instead sample gates nearest-neighbor
+   (`RenderOptions` never sets interpolation; `nexrad-render` defaults
+   to `Interpolation::Nearest`) and let MapLibre bilinear-filter the
+   already-colored pixels, giving blocky gates and mixed-hue halos.
+   Its default `BR.pal` also fades alpha in at the low end (5 dBZ →
+   alpha 51, 10 → 102, 15 → 170, 20+ → 255); ours is fully opaque
+   with opaque black below 5 dBZ. Its default palette is still 5 dBZ
+   steps — finer steps (`Gradient.pal`, 0.5 dBZ) are cosmetic, not
+   the main difference. Fixes applied: (a) `.with_interpolation(
+   Interpolation::Bilinear)` in both `render_product()` and
+   `render_tile()` in `backend/src/render.rs` (interpolates values
+   before color mapping, falls back to nearest at missing gates);
+   (b) alpha ramp in `NWS_REFLECTIVITY` mirroring `BR.pal`, transparent
+   below ~5 dBZ — note `colorbar.ts` and the `nws1` cache version
+   (`RENDER_VERSION`) need revisiting if alpha is baked into the
+   scale; (c) optionally a continuous palette via `ContinuousColorScale`
+   later. Unknowns: the framework binary (39 MB arm64 slice, 218k
+   symbols) exceeded 25 min of Ghidra analysis even with heavy
+   analyzers disabled, so sampler choice per layer / exact shader
+   data layout were inferred from symbols, strings, and AIR metadata
+   rather than decompiled code. Long-term alternative: a GPU
+   value-texture + LUT pipeline instead of CPU-rendered PNG tiles.

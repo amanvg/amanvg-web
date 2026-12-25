@@ -92,7 +92,7 @@ GET /api/frame.png?radar=KDDC&time=…Z      # georeferenced PNG (1024px)
 
 - **Lowest tilt only; reflectivity uses the NWS palette**
   (`render::NWS_REFLECTIVITY`), velocity the crate's diverging scale.
-  Frame/tile cache keys carry `render=nws1` so palette changes don't
+  Frame/tile cache keys carry `render=nws2` so palette changes don't
   serve stale immutable PNGs.
 - **`/api/frames` bounds are exact** (lowest-tilt extent from the
   sweep, cached in the frame cache); a nominal 230 km circle is only

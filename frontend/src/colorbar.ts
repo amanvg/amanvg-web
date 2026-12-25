@@ -1,10 +1,11 @@
 // Colorbars matching the backend's render scales exactly
 // (backend/src/render.rs `product_scale()`): reflectivity uses the
-// NWS palette in `NWS_REFLECTIVITY` (hex values copied verbatim, so the
-// legend matches the rendered bytes); velocity uses nexrad-render
-// `velocity_scale()`. A value takes the color of the highest level at
-// or below it. If the backend scale changes, regenerate these tables
-// from the new scale — do not edit one side alone.
+// NWS palette in `NWS_REFLECTIVITY` (RGB hex copied verbatim, alpha
+// copied from the `#RRGGBBAA` entries, so the legend matches the
+// rendered bytes); velocity uses nexrad-render `velocity_scale()`.
+// A value takes the color of the highest level at or below it. If the
+// backend scale changes, regenerate these tables from the new scale —
+// do not edit one side alone.
 
 export type ProductId = 'reflectivity' | 'velocity'
 
@@ -13,6 +14,8 @@ export interface ScaleLevel {
   value: number
   /** CSS hex, converted from the crate's 0..1 rgb floats. */
   color: string
+  /** 8-bit alpha (default 255). Reflectivity ramps in from 0 below 5 dBZ. */
+  alpha?: number
 }
 
 export interface ProductScale {
@@ -36,10 +39,10 @@ export const PRODUCT_SCALES: Record<ProductId, ProductScale> = {
     min: 0,
     max: 80, // last level 75 + one 5 dBZ step
     levels: [
-      { value: 0, color: '#000000' },
-      { value: 5, color: '#00c8ff' },
-      { value: 10, color: '#0080ff' },
-      { value: 15, color: '#0000ff' },
+      { value: 0, color: '#000000', alpha: 0 },
+      { value: 5, color: '#00c8ff', alpha: 51 },
+      { value: 10, color: '#0080ff', alpha: 102 },
+      { value: 15, color: '#0000ff', alpha: 170 },
       { value: 20, color: '#00ff00' },
       { value: 25, color: '#40ff40' },
       { value: 30, color: '#00c800' },
@@ -79,6 +82,15 @@ export function scalePosition(scale: ProductScale, value: number): number {
   return ((value - scale.min) / (scale.max - scale.min)) * 100
 }
 
+/** CSS color for a level, honouring its alpha (opaque levels keep the plain hex). */
+function cssColor(level: ScaleLevel): string {
+  if (level.alpha === undefined || level.alpha === 255) return level.color
+  const r = parseInt(level.color.slice(1, 3), 16)
+  const g = parseInt(level.color.slice(3, 5), 16)
+  const b = parseInt(level.color.slice(5, 7), 16)
+  return `rgba(${r}, ${g}, ${b}, ${(level.alpha / 255).toFixed(4)})`
+}
+
 /** Horizontal gradient string for the legend bar; each level spans from
  *  its threshold to the next level's threshold (the last to the edge). */
 export function scaleGradient(scale: ProductScale): string {
@@ -86,7 +98,8 @@ export function scaleGradient(scale: ProductScale): string {
     const from = scalePosition(scale, level.value)
     const next = scale.levels[i + 1]
     const to = next ? scalePosition(scale, next.value) : 100
-    return `${level.color} ${from.toFixed(2)}%, ${level.color} ${to.toFixed(2)}%`
+    const color = cssColor(level)
+    return `${color} ${from.toFixed(2)}%, ${color} ${to.toFixed(2)}%`
   })
   return `linear-gradient(to right, ${stops.join(', ')})`
 }

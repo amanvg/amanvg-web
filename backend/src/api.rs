@@ -380,7 +380,7 @@ struct FrameQuery {
 /// whenever `render::product_scale` changes: rendered PNGs are served
 /// immutable for a year, so an unversioned key would keep serving
 /// pre-palette-change pixels indefinitely.
-pub const RENDER_VERSION: &str = "nws1";
+pub const RENDER_VERSION: &str = "nws2";
 
 /// Deterministic cache key for a rendered frame.
 pub fn frame_cache_key(site: &str, time: &DateTime<Utc>, product: Product, size: u32) -> String {
