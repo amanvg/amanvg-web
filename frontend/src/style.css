@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: dark;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -28,8 +28,8 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
 
 #status {
-  padding: 0.5rem 0.75rem; background: #fef3c7; color: #92400e;
-  border-bottom: 1px solid #fcd34d; font-size: 0.9rem;
+  padding: 0.5rem 0.75rem; background: #451a03; color: #fde68a;
+  border-bottom: 1px solid #92400e; font-size: 0.9rem;
 }
 
 #player {

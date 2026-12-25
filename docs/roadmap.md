@@ -30,7 +30,7 @@ vertical slices before new data sources.
    until the Level II path is exercised end-to-end.
 6. **Polish.** ✅ Done — PWA manifest + offline-shell service worker
    (cache-first immutable tiles/frames, SWR radar list), dark Esri
-   basemap (default, with a light-OSM switcher; CARTO replaced after
+   basemap only (no light mode; CARTO replaced after
    it started requiring a key for its free tiles), NWS reflectivity
    palette in `render::product_scale()` with `colorbar.ts` regenerated
    verbatim from `NWS_REFLECTIVITY` (frame/tile cache keys versioned

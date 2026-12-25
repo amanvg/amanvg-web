@@ -20,7 +20,6 @@ const $ = <T extends HTMLElement>(sel: string) => {
 
 const mapEl = $('#map')
 const productSelect = $<HTMLSelectElement>('#product-select')
-const basemapSelect = $<HTMLSelectElement>('#basemap-select')
 const radarSelect = $<HTMLSelectElement>('#radar-select')
 const radarSearch = $<HTMLInputElement>('#radar-search')
 const locateBtn = $<HTMLButtonElement>('#locate')
@@ -68,33 +67,24 @@ function tileTemplate(frame: Frame): string {
   return `${import.meta.env.VITE_API_BASE ?? ''}/tiles/${frame.product}/${frame.radar}/{z}/{x}/{y}.png?time=${encodeURIComponent(frame.time)}`
 }
 
-type BasemapId = 'dark' | 'light'
-
-/// Raster basemap styles. Dark is the default: radar colors read far
-/// better on near-black land. Both are free, key-less tile services
-/// (Esri World Dark Gray; OSM directly for light). CARTO's
-/// basemaps.cartocdn.com used to be key-less but now serves dimmed
-/// "API KEY REQUIRED" watermark tiles without a key, so don't use it.
-/// Note Esri's tile order is {z}/{y}/{x}, not XYZ's {z}/{x}/{y}.
-function basemapStyle(id: BasemapId): maplibregl.StyleSpecification {
-  const source = id === 'dark'
-    ? {
-        type: 'raster' as const,
+/// The one and only basemap: Esri World Dark Gray (free, key-less).
+/// Radar colors read far better on near-black land, and there is no
+/// light mode. CARTO's basemaps.cartocdn.com used to be key-less but
+/// now serves dimmed "API KEY REQUIRED" watermark tiles without a
+/// key, so don't use it. Note Esri's tile order is {z}/{y}/{x},
+/// not XYZ's {z}/{x}/{y}.
+function basemapStyle(): maplibregl.StyleSpecification {
+  return {
+    version: 8,
+    sources: {
+      basemap: {
+        type: 'raster',
         tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256,
         attribution: 'Tiles © Esri — Source: Esri, HERE, Garmin, FAO, NOAA, USGS, NGA, CartoDB',
         maxzoom: 19,
-      }
-    : {
-        type: 'raster' as const,
-        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-        tileSize: 256,
-        attribution: '© OpenStreetMap contributors',
-        maxzoom: 19,
-      }
-  return {
-    version: 8,
-    sources: { basemap: source },
+      },
+    },
     layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }],
   }
 }
@@ -249,10 +239,9 @@ async function init() {
   }
   radarSelect.value = radars.some((r) => r.id === initial) ? initial : (radars[0]?.id ?? '')
 
-  let basemap: BasemapId = basemapSelect.value === 'light' ? 'light' : 'dark'
   map = new maplibregl.Map({
     container: mapEl,
-    style: basemapStyle(basemap),
+    style: basemapStyle(),
     center: [-98.4, 37.4], // Dodge City, KS (KDDC)
     zoom: 6,
   })
@@ -261,7 +250,6 @@ async function init() {
   let initialLoad = true
   map.on('style.load', () => {
     // First load: position on the requested radar and fetch frames.
-    // Later loads (basemap switch): just restore the overlays.
     if (initialLoad) {
       initialLoad = false
       const radar = radars.find((r) => r.id === radarSelect.value) ?? radars[0]
@@ -271,10 +259,6 @@ async function init() {
     restoreOverlays()
   })
 
-  basemapSelect.addEventListener('change', () => {
-    if (!map) return
-    map.setStyle(basemapStyle(basemapSelect.value === 'light' ? 'light' : 'dark'))
-  })
   radarSelect.addEventListener('change', () => selectRadar(radarSelect.value))
   productSelect.addEventListener('change', () => {
     product = productSelect.value as ProductId
