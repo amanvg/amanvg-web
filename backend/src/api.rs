@@ -18,6 +18,8 @@
 //! volume cannot be decoded.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context};
@@ -36,9 +38,7 @@ use crate::cache::DiskCache;
 use crate::fetch::Fetcher;
 use nexrad::model::data::Product;
 
-use crate::render::{
-    frame_bounds, load_scan, render_frame_from_scan, render_tile_from_scan, Bounds, TILE_SIZE,
-};
+use crate::render::{load_scan, render_frame_from_scan, render_tile_from_scan, Bounds, TILE_SIZE};
 use crate::sources::{fetch_scan, latest_scan, list_scans, validate_site, ScanRef};
 
 /// Shared service state.
@@ -52,6 +52,8 @@ pub struct AppState {
     /// Decoded-volume cache shared across tile requests (see
     /// [`DecodeCache`]).
     pub decoded: DecodeCache,
+    /// Single-flight rendered-PNG production (see [`RenderFlights`]).
+    pub renders: RenderFlights,
     /// Warm runs in flight, keyed by `radar|product|hours|size`, so a
     /// repeated `/api/warm` for the same window joins the running
     /// warm instead of starting a second one.
@@ -119,7 +121,11 @@ impl DecodeCache {
             result: tokio::sync::Mutex::new(None),
             done: tokio::sync::Notify::new(),
         });
-        inner.inflight.lock().await.insert(key.clone(), Arc::clone(&flight));
+        inner
+            .inflight
+            .lock()
+            .await
+            .insert(key.clone(), Arc::clone(&flight));
         // Detached leader, as in `Fetcher::get`: if this tile request is
         // cancelled mid-decode, an inline leader would leave the flight
         // orphaned and every later tile for the volume would hang.
@@ -171,6 +177,114 @@ impl DecodeCache {
         loop {
             if let Some(result) = flight.result.lock().await.clone() {
                 return result.as_ref().clone().map_err(anyhow::Error::msg);
+            }
+            flight.done.notified().await;
+        }
+    }
+}
+
+/// Rendered-PNG single-flight, shared by `frame_png`, `tile_png`
+/// and the background warmers.
+///
+/// A scrub drag makes the same tile or whole-frame PNG requested
+/// several times at once — MapLibre's tile loader, the frontend
+/// prefetcher and the placeholder image all fetch the same URL —
+/// and without coalescing every duplicate decoded and rendered the
+/// volume independently. The first requester (the leader) renders
+/// and stores the PNG; concurrent requesters for the same cache key
+/// wait and share the leader's bytes. The leader runs detached (as
+/// in [`Fetcher`](crate::fetch::Fetcher) and [`DecodeCache`]) so a
+/// cancelled client request cannot orphan it.
+///
+/// Rendering is also bounded by a semaphore (CPU cores, 4..=8): the
+/// warmers and foreground handlers all render through here, and
+/// unbounded `spawn_blocking` work starved the tiles the user was
+/// actually looking at.
+#[derive(Clone)]
+pub struct RenderFlights {
+    inner: Arc<RenderFlightsInner>,
+}
+
+struct RenderFlightsInner {
+    inflight: tokio::sync::Mutex<HashMap<String, Arc<RenderFlight>>>,
+    semaphore: Arc<tokio::sync::Semaphore>,
+}
+
+type RenderOutcome = Arc<Result<Vec<u8>, (StatusCode, String)>>;
+
+#[derive(Debug)]
+struct RenderFlight {
+    result: tokio::sync::Mutex<Option<RenderOutcome>>,
+    done: tokio::sync::Notify,
+}
+
+type RenderFuture = Pin<Box<dyn Future<Output = Result<Vec<u8>, (StatusCode, String)>> + Send>>;
+
+impl Default for RenderFlights {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RenderFlights {
+    pub fn new() -> Self {
+        let capacity = std::thread::available_parallelism()
+            .map(|n| n.get().clamp(4, 8))
+            .unwrap_or(4);
+        Self {
+            inner: Arc::new(RenderFlightsInner {
+                inflight: tokio::sync::Mutex::new(HashMap::new()),
+                semaphore: Arc::new(tokio::sync::Semaphore::new(capacity)),
+            }),
+        }
+    }
+
+    /// Render `key` once, sharing the outcome with concurrent
+    /// callers. `produce` renders *and* stores the PNG in the disk
+    /// cache before returning its bytes.
+    pub async fn coalesced(
+        &self,
+        key: String,
+        produce: RenderFuture,
+    ) -> Result<Vec<u8>, (StatusCode, String)> {
+        let inner = &*self.inner;
+        {
+            let guard = inner.inflight.lock().await;
+            if let Some(existing) = guard.get(&key) {
+                let existing = Arc::clone(existing);
+                drop(guard);
+                return Self::await_flight(&existing).await;
+            }
+        }
+        let flight = Arc::new(RenderFlight {
+            result: tokio::sync::Mutex::new(None),
+            done: tokio::sync::Notify::new(),
+        });
+        inner
+            .inflight
+            .lock()
+            .await
+            .insert(key.clone(), Arc::clone(&flight));
+        let leader_inner = Arc::clone(&self.inner);
+        let leader_key = key.clone();
+        let leader_flight = Arc::clone(&flight);
+        tokio::spawn(async move {
+            // Only the leader takes a render slot; waiters share its
+            // result without consuming capacity.
+            let _permit = Arc::clone(&leader_inner.semaphore).acquire_owned().await;
+            let result = produce.await;
+            let shared: RenderOutcome = Arc::new(result);
+            *leader_flight.result.lock().await = Some(shared);
+            leader_inner.inflight.lock().await.remove(&leader_key);
+            leader_flight.done.notify_waiters();
+        });
+        Self::await_flight(&flight).await
+    }
+
+    async fn await_flight(flight: &RenderFlight) -> Result<Vec<u8>, (StatusCode, String)> {
+        loop {
+            if let Some(result) = flight.result.lock().await.clone() {
+                return result.as_ref().clone();
             }
             flight.done.notified().await;
         }
@@ -455,18 +569,23 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
     if !uncached.is_empty() {
         let fetcher = state.fetcher.clone();
         let frame_cache = state.frame_cache.clone();
+        let decoded = state.decoded.clone();
         tokio::spawn(async move {
-            let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
+            // Background only: 2 at a time, sharing the tile path's
+            // decode cache, so warming never starves foreground
+            // tile renders.
+            let semaphore = Arc::new(tokio::sync::Semaphore::new(2));
             let mut handles = Vec::with_capacity(uncached.len());
             for scan in uncached {
                 let fetcher = fetcher.clone();
                 let frame_cache = frame_cache.clone();
+                let decoded = decoded.clone();
                 let semaphore = Arc::clone(&semaphore);
                 handles.push(tokio::spawn(async move {
                     let _permit = semaphore.acquire_owned().await.ok();
                     // Re-checks the cache, so duplicates from overlapping
                     // listings short-circuit instead of re-decoding.
-                    let _ = exact_bounds(&fetcher, &frame_cache, &scan, product).await;
+                    let _ = exact_bounds(&fetcher, &decoded, &frame_cache, &scan, product).await;
                 }));
             }
             for handle in handles {
@@ -576,14 +695,19 @@ async fn warm_frames(State(state): State<Arc<AppState>>, Query(q): Query<WarmQue
     let fetcher = state.fetcher.clone();
     let frame_cache = state.frame_cache.clone();
     let decoded = state.decoded.clone();
+    let renders = state.renders.clone();
     let warming = Arc::clone(&state.warming);
     tokio::spawn(async move {
-        let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
+        // Background only: 2 at a time. Rendering goes through the
+        // shared single-flight (and its bounded render slots) so a
+        // warm racing a foreground placeholder request renders once.
+        let semaphore = Arc::new(tokio::sync::Semaphore::new(2));
         let mut handles = Vec::with_capacity(scans.len());
         for scan in scans {
             let fetcher = fetcher.clone();
             let frame_cache = frame_cache.clone();
             let decoded = decoded.clone();
+            let renders = renders.clone();
             let semaphore = Arc::clone(&semaphore);
             let site = site.clone();
             handles.push(tokio::spawn(async move {
@@ -592,24 +716,35 @@ async fn warm_frames(State(state): State<Arc<AppState>>, Query(q): Query<WarmQue
                 if frame_cache.meta(&key).is_some() {
                     return; // Already rendered; the cache is immutable.
                 }
-                let Ok(decoded_scan) = decoded.get(&fetcher, &scan).await else {
-                    return;
-                };
-                let site = site.clone();
-                let Ok(Ok(frame)) = tokio::task::spawn_blocking(move || {
-                    render_frame_from_scan(&decoded_scan, &site, product, size)
-                })
-                .await
-                else {
-                    return;
-                };
-                let _ = frame_cache.store(
-                    &key,
-                    &frame.png,
-                    Some(&frame_etag(&key)),
-                    Some(&http_date(&frame.time)),
-                    Some("image/png"),
-                );
+                let scan_key = key.clone();
+                let _ = renders
+                    .coalesced(
+                        key,
+                        Box::pin(async move {
+                            let decoded_scan = decoded
+                                .get(&fetcher, &scan)
+                                .await
+                                .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                            let site = site.clone();
+                            let frame = tokio::task::spawn_blocking(move || {
+                                render_frame_from_scan(&decoded_scan, &site, product, size)
+                            })
+                            .await
+                            .map_err(|e| {
+                                (StatusCode::BAD_GATEWAY, format!("render task failed: {e}"))
+                            })?
+                            .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                            let _ = frame_cache.store(
+                                &scan_key,
+                                &frame.png,
+                                Some(&frame_etag(&scan_key)),
+                                Some(&http_date(&frame.time)),
+                                Some("image/png"),
+                            );
+                            Ok(frame.png)
+                        }),
+                    )
+                    .await;
             }));
         }
         for handle in handles {
@@ -660,10 +795,12 @@ fn store_bounds(
 }
 
 /// Exact bounds for `scan`'s lowest `product` tilt, from the bounds
-/// cache if present, else by fetching the volume through the cache and
-/// decoding it. `None` on any failure (caller falls back).
+/// cache if present, else from the shared decoded-volume cache (so
+/// the warmer never decodes a volume that the tile path already
+/// decoded). `None` on any failure (caller falls back).
 async fn exact_bounds(
     fetcher: &Fetcher,
+    decoded: &DecodeCache,
     frame_cache: &DiskCache,
     scan: &ScanRef,
     product: Product,
@@ -671,14 +808,16 @@ async fn exact_bounds(
     if let Some(bounds) = cached_bounds(frame_cache, &scan.site, &scan.time, product) {
         return Some(bounds);
     }
-    let fetched = fetch_scan(fetcher, scan).await.ok()?;
+    let decoded_scan = decoded.get(fetcher, scan).await.ok()?;
     let site = scan.site.clone();
-    let bytes = fetched.bytes;
-    let bounds =
-        match tokio::task::spawn_blocking(move || frame_bounds(&bytes, &site, product)).await {
-            Ok(Ok(bounds)) => bounds,
-            _ => return None,
-        };
+    let bounds = match tokio::task::spawn_blocking(move || {
+        crate::render::frame_bounds_from_scan(&decoded_scan, &site, product)
+    })
+    .await
+    {
+        Ok(Ok(bounds)) => bounds,
+        _ => return None,
+    };
     store_bounds(frame_cache, &scan.site, &scan.time, product, &bounds);
     Some(bounds)
 }
@@ -794,51 +933,57 @@ async fn frame_png(
         }
     }
 
-    // Render: find the exact volume for this time, fetch through the cache,
-    // decode, render, store.
-    let scans = match list_scans(&state.fetcher, &site, time.date_naive()).await {
-        Ok(s) => s,
-        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-    };
-    let Some(scan) = scans.into_iter().find(|s| s.time == time) else {
-        return api_error(
-            StatusCode::NOT_FOUND,
-            &format!("no {site} volume at {time}"),
-        );
-    };
-    // Decode once per volume, shared with this frame's tiles (the
-    // placeholder + tile path previously decoded the volume twice).
-    let decoded = match state.decoded.get(&state.fetcher, &scan).await {
-        Ok(d) => d,
-        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-    };
-    let site_for_render = site.clone();
-    let frame = match tokio::task::spawn_blocking(move || {
-        render_frame_from_scan(&decoded, &site_for_render, product, size)
-    })
-    .await
-    {
-        Ok(Ok(frame)) => frame,
-        Ok(Err(e)) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-    };
-    let _ = state.frame_cache.store(
-        &key,
-        &frame.png,
-        Some(&etag),
-        Some(&http_date(&frame.time)),
-        Some("image/png"),
-    );
-    // Warm the bounds cache so the next /api/frames listing is exact
-    // without a decode of its own.
-    store_bounds(
-        &state.frame_cache,
-        &site,
-        &frame.time,
-        product,
-        &frame.bounds,
-    );
-    frame_response(frame.png, &etag, &frame.time)
+    // Render: find the exact volume for this time, fetch through the
+    // cache, decode, render, store. Coalesced by cache key, so a
+    // scrub drag that asks for the same frame several times renders
+    // it once and every requester shares the bytes.
+    let fetcher = state.fetcher.clone();
+    let decoded_cache = state.decoded.clone();
+    let frame_cache = state.frame_cache.clone();
+    let render_key = key.clone();
+    let rendered = state
+        .renders
+        .coalesced(
+            key,
+            Box::pin(async move {
+                let scans = list_scans(&fetcher, &site, time.date_naive())
+                    .await
+                    .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                let Some(scan) = scans.into_iter().find(|s| s.time == time) else {
+                    return Err((StatusCode::NOT_FOUND, format!("no {site} volume at {time}")));
+                };
+                // Decode once per volume, shared with this frame's
+                // tiles (the placeholder + tile path previously
+                // decoded the volume twice).
+                let decoded = decoded_cache
+                    .get(&fetcher, &scan)
+                    .await
+                    .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                let site_for_render = site.clone();
+                let frame = tokio::task::spawn_blocking(move || {
+                    render_frame_from_scan(&decoded, &site_for_render, product, size)
+                })
+                .await
+                .map_err(|e| (StatusCode::BAD_GATEWAY, format!("render task failed: {e}")))?
+                .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                let _ = frame_cache.store(
+                    &render_key,
+                    &frame.png,
+                    Some(&frame_etag(&render_key)),
+                    Some(&http_date(&frame.time)),
+                    Some("image/png"),
+                );
+                // Warm the bounds cache so the next /api/frames
+                // listing is exact without a decode of its own.
+                store_bounds(&frame_cache, &site, &frame.time, product, &frame.bounds);
+                Ok(frame.png)
+            }),
+        )
+        .await;
+    match rendered {
+        Ok(png) => frame_response(png, &etag, &time),
+        Err((status, message)) => api_error(status, &message),
+    }
 }
 
 /// Deterministic cache key for a rendered tile.
@@ -935,43 +1080,57 @@ async fn tile_png(
         }
     }
 
-    let scans = match list_scans(&state.fetcher, &site, time.date_naive()).await {
-        Ok(s) => s,
-        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-    };
-    let Some(scan) = scans.into_iter().find(|s| s.time == time) else {
-        return api_error(
-            StatusCode::NOT_FOUND,
-            &format!("no {site} volume at {time}"),
-        );
-    };
-    // Decode once per volume (shared with the other tiles of this
-    // frame); only the 256x256 render below is per tile.
-    let decoded = match state.decoded.get(&state.fetcher, &scan).await {
-        Ok(d) => d,
-        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-    };
-    let site = site.clone();
-    let tile = match tokio::task::spawn_blocking(move || {
-        render_tile_from_scan(&decoded, &site, product, z, x, y)
-    })
-    .await
-        {
-            Ok(Ok(tile)) => tile,
-            Ok(Err(e)) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-            Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-        };
-    debug_assert_eq!((tile.width, tile.height), (TILE_SIZE, TILE_SIZE));
-    let _ = state.frame_cache.store(
-        &key,
-        &tile.png,
-        Some(&etag),
-        Some(&http_date(&tile.time)),
-        Some("image/png"),
-    );
-    // The tile's own extent is not the sweep's; only warm the bounds
-    // cache from whole-frame renders, not tiles.
-    frame_response(tile.png, &etag, &tile.time)
+    // Render: find the exact volume for this time, fetch through the
+    // cache, decode, render, store. Coalesced by cache key, so the
+    // prefetcher and MapLibre asking for the same tile at once
+    // render it once and both get the bytes.
+    let fetcher = state.fetcher.clone();
+    let decoded_cache = state.decoded.clone();
+    let frame_cache = state.frame_cache.clone();
+    let render_key = key.clone();
+    let rendered = state
+        .renders
+        .coalesced(
+            key,
+            Box::pin(async move {
+                let scans = list_scans(&fetcher, &site, time.date_naive())
+                    .await
+                    .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                let Some(scan) = scans.into_iter().find(|s| s.time == time) else {
+                    return Err((StatusCode::NOT_FOUND, format!("no {site} volume at {time}")));
+                };
+                // Decode once per volume (shared with the other
+                // tiles of this frame); only the 256x256 render
+                // below is per tile.
+                let decoded = decoded_cache
+                    .get(&fetcher, &scan)
+                    .await
+                    .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                let site = site.clone();
+                let tile = tokio::task::spawn_blocking(move || {
+                    render_tile_from_scan(&decoded, &site, product, z, x, y)
+                })
+                .await
+                .map_err(|e| (StatusCode::BAD_GATEWAY, format!("render task failed: {e}")))?
+                .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+                debug_assert_eq!((tile.width, tile.height), (TILE_SIZE, TILE_SIZE));
+                let _ = frame_cache.store(
+                    &render_key,
+                    &tile.png,
+                    Some(&frame_etag(&render_key)),
+                    Some(&http_date(&tile.time)),
+                    Some("image/png"),
+                );
+                // The tile's own extent is not the sweep's; only
+                // warm the bounds cache from whole-frame renders.
+                Ok(tile.png)
+            }),
+        )
+        .await;
+    match rendered {
+        Ok(png) => frame_response(png, &etag, &time),
+        Err((status, message)) => api_error(status, &message),
+    }
 }
 
 fn frame_response(png: Vec<u8>, etag: &str, time: &DateTime<Utc>) -> Response {
@@ -1004,6 +1163,7 @@ pub fn app(fetcher: Fetcher, frame_cache: DiskCache) -> Router {
         fetcher,
         frame_cache,
         decoded: DecodeCache::new(),
+        renders: RenderFlights::new(),
         warming: Arc::new(tokio::sync::Mutex::new(HashSet::new())),
     })
 }
@@ -1049,6 +1209,35 @@ mod tests {
             .map(|s| s.time.hour())
             .collect();
         assert_eq!(all, vec![2, 1]);
+    }
+
+    #[tokio::test]
+    async fn render_flights_coalesce_concurrent_requests_for_one_key() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let flights = RenderFlights::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let make = |calls: Arc<AtomicUsize>| {
+            Box::pin(async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                // Hold the flight open so the second caller joins it
+                // instead of starting a second render.
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                Ok::<Vec<u8>, (StatusCode, String)>(b"png".to_vec())
+            }) as RenderFuture
+        };
+        let (first, second) = tokio::join!(
+            flights.coalesced("key".into(), make(Arc::clone(&calls))),
+            flights.coalesced("key".into(), make(Arc::clone(&calls))),
+        );
+        assert_eq!(first.unwrap(), b"png");
+        assert_eq!(second.unwrap(), b"png");
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "rendered once, shared");
+        // A different key is independent.
+        flights
+            .coalesced("other".into(), make(Arc::clone(&calls)))
+            .await
+            .unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]

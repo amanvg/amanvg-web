@@ -90,10 +90,13 @@ export function tilesForView(
   return tiles.length > maxTiles ? [] : tiles
 }
 
-/// Max tile requests in flight at once. Enough to saturate the
-/// backend's tile renders without starving the foreground frame
-/// MapLibre is actually loading.
-export const MAX_PREFETCH_CONCURRENCY = 8
+/// Max tile requests in flight at once. Browsers cap connections
+/// per origin at ~6, and MapLibre's own foreground tile fetches
+/// plus the placeholder image share that pool: at 8 the prefetcher
+/// saturates every connection and the frame on screen queues behind
+/// background work. 4 leaves headroom for the foreground while
+/// still saturating the backend's render capacity.
+export const MAX_PREFETCH_CONCURRENCY = 4
 
 export type TileResponse = { arrayBuffer(): Promise<unknown> }
 export type TileFetch = (url: string, signal: AbortSignal) => Promise<TileResponse>
@@ -123,6 +126,10 @@ interface Pending {
  */
 export class TilePrefetcher {
   private readonly seen = new Set<string>()
+  /** URLs whose prefetch actually downloaded (not just queued).
+   * The placeholder is only worth its decode + texture upload for
+   * frames not in here. */
+  private readonly completed = new Set<string>()
   private readonly fetchFn: TileFetch
   private readonly pendingNear: Pending[] = []
   private readonly pendingPreload: Pending[] = []
@@ -137,6 +144,7 @@ export class TilePrefetcher {
 
   reset() {
     this.seen.clear()
+    this.completed.clear()
     for (const queue of [this.pendingNear, this.pendingPreload]) {
       for (const p of queue) {
         p.controller.abort()
@@ -153,10 +161,15 @@ export class TilePrefetcher {
 
   /**
    * Start fetching the viewport tiles for `frames`, in array order
-   * (callers pass nearest first). Returns the URLs enqueued. A new
-   * call supersedes the not-yet-started requests of the previous
-   * near batch; in-flight ones finish harmlessly, and whole-window
-   * preloads are untouched.
+   * (callers pass nearest first). Returns the URLs brought to the
+   * front of the queue. A new call supersedes the not-yet-started
+   * requests of the previous near batch; in-flight ones finish
+   * harmlessly. Whole-window preload entries for these frames are
+   * *promoted* to the front instead of being left at their FIFO
+   * position deep in the preload queue — without that, `seen`
+   * made every near prefetch a no-op once `preloadAll` had enqueued
+   * the whole window, so dragging the slider ahead waited for
+   * thousands of unrelated tiles to drain first.
    */
   prefetch(
     frames: PrefetchableFrame[],
@@ -164,15 +177,46 @@ export class TilePrefetcher {
     zoom: number,
     urlFor: (frame: PrefetchableFrame, tile: TileCoord) => string,
   ): string[] {
+    // Supersede the previous near batch. Promoted preload entries
+    // that were sitting in it are returned to the preload queue
+    // (still `seen`, controller untouched) rather than dropped —
+    // the promotion below may pick them up again.
+    const returnedPreload: Pending[] = []
     for (const dropped of this.pendingNear.splice(0)) {
-      dropped.controller.abort()
-      this.seen.delete(dropped.url)
+      if (dropped.kind === 'preload') returnedPreload.push(dropped)
+      else {
+        dropped.controller.abort()
+        this.seen.delete(dropped.url)
+      }
     }
-    const enqueued: string[] = []
+    if (returnedPreload.length > 0) this.pendingPreload.push(...returnedPreload)
+    // Wanted URLs, nearest frame first, deduplicated.
+    const wanted: string[] = []
+    const wantedSet = new Set<string>()
     for (const frame of frames) {
       for (const tile of tilesForView(frame, view, zoom)) {
         const url = urlFor(frame, tile)
-        if (this.seen.has(url) || this.active.has(url)) continue
+        if (!wantedSet.has(url)) {
+          wantedSet.add(url)
+          wanted.push(url)
+        }
+      }
+    }
+    // Promote matching preload entries, in wanted order.
+    const promoted = new Map<string, Pending>()
+    const remainingPreload: Pending[] = []
+    for (const pending of this.pendingPreload) {
+      if (wantedSet.has(pending.url)) promoted.set(pending.url, pending)
+      else remainingPreload.push(pending)
+    }
+    this.pendingPreload.splice(0, this.pendingPreload.length, ...remainingPreload)
+    const enqueued: string[] = []
+    for (const url of wanted) {
+      const pending = promoted.get(url)
+      if (pending) {
+        this.pendingNear.push(pending)
+        enqueued.push(url)
+      } else if (!this.seen.has(url) && !this.active.has(url)) {
         this.seen.add(url)
         this.pendingNear.push({ url, controller: new AbortController(), kind: 'near' })
         enqueued.push(url)
@@ -210,6 +254,24 @@ export class TilePrefetcher {
     return enqueued
   }
 
+  /**
+   * Whether every viewport tile for `frame` has already been
+   * fetched (by prefetch or preload), so showing it needs no
+   * placeholder: the tiles are in the browser cache and MapLibre
+   * will draw them straight from it. Queued-but-unfetched tiles
+   * do not count — that is exactly the cold case the placeholder
+   * exists for.
+   */
+  isFrameWarmed(
+    frame: PrefetchableFrame,
+    view: LatLonBounds,
+    zoom: number,
+    urlFor: (frame: PrefetchableFrame, tile: TileCoord) => string,
+  ): boolean {
+    const tiles = tilesForView(frame, view, zoom)
+    return tiles.length > 0 && tiles.every((tile) => this.completed.has(urlFor(frame, tile)))
+  }
+
   /** Progress of the latest `preloadAll` batch, or null if none. */
   preloadProgress(): { done: number; total: number } | null {
     return this.preloadJob ? { done: this.preloadJob.done, total: this.preloadJob.total } : null
@@ -224,6 +286,7 @@ export class TilePrefetcher {
       // backend renders + disk-caches the tile); never await it here.
       void this.fetchFn(next.url, next.controller.signal)
         .then((res) => res.arrayBuffer())
+        .then(() => this.completed.add(next.url))
         .catch(() => {
           /* MapLibre will retry this tile itself when the frame shows. */
         })

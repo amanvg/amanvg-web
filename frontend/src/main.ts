@@ -152,6 +152,15 @@ function preloadSlideshow() {
   prefetcher.preloadAll(ordered, view, map.getZoom(), tileUrl)
 }
 
+/// Bulk whole-frame warming, deferred until the viewport-tile
+/// preload has landed (see the progress interval in `init`):
+/// firing it at load time made 165 placeholder renders compete
+/// with the first frame's tiles for decode/render slots, and the
+/// placeholder is only a fallback for frames whose tiles are not
+/// warmed yet. `null` while no warm is pending.
+let deferredWarm: { radarId: string; deadline: number } | null = null
+const WARM_DEFER_MS = 20_000
+
 /// Ask the backend to pre-render every frame in the window's
 /// whole-frame PNG (the placeholder size) into its disk cache.
 /// Fire-and-forget: placeholders then hit the cache on first show.
@@ -287,11 +296,27 @@ function showFrame(i: number, announce = true) {
     (index === frames.length - 1 ? ' · LATEST' : '')
   if (announce && map && currentTiles !== template) {
     currentTiles = template
-    showPlaceholder(frame)
+    // The placeholder costs a 512px decode + texture upload on
+    // every frame change. Only pay it for frames whose viewport
+    // tiles aren't already warmed — on a warmed frame it would
+    // just be drawn underneath tiles that arrive instantly, and
+    // a stale one from the previous frame must be hidden, not
+    // left showing through transparent tile gaps.
+    const bounds = map.getBounds()
+    const view: LatLonBounds = {
+      west: bounds.getWest(),
+      south: bounds.getSouth(),
+      east: bounds.getEast(),
+      north: bounds.getNorth(),
+    }
+    if (prefetcher.isFrameWarmed(frame, view, map.getZoom(), tileUrl)) {
+      hidePlaceholder()
+    } else {
+      showPlaceholder(frame)
+    }
     const source = map.getSource(FRAME_SOURCE) as maplibregl.RasterTileSource | undefined
     if (source) {
-      source.setTiles([template])
-      map.triggerRepaint()
+      source.setTiles([template]) // setTiles re-renders the map itself
     } else {
       map.addSource(FRAME_SOURCE, {
         type: 'raster',
@@ -304,7 +329,13 @@ function showFrame(i: number, announce = true) {
         id: FRAME_LAYER,
         type: 'raster',
         source: FRAME_SOURCE,
-        paint: { 'raster-opacity': Number(opacity.value), 'raster-resampling': 'linear' },
+        paint: {
+          'raster-opacity': Number(opacity.value),
+          'raster-resampling': 'linear',
+          // Default is 300 ms: at 4x playback every frame would
+          // be mid-fade, compositing old and new tiles together.
+          'raster-fade-duration': 0,
+        },
       })
     }
   }
@@ -315,8 +346,17 @@ function showFrame(i: number, announce = true) {
 /// under its bounds, so a cold frame renders instantly instead of
 /// waiting on its first tile. `raster-fade-duration: 0` keeps the
 /// swap from flashing when the tiles take over.
+function hidePlaceholder() {
+  if (map?.getLayer(PLACEHOLDER_LAYER)) {
+    map.setLayoutProperty(PLACEHOLDER_LAYER, 'visibility', 'none')
+  }
+}
+
 function showPlaceholder(frame: Frame) {
   if (!map) return
+  if (map.getLayer(PLACEHOLDER_LAYER)) {
+    map.setLayoutProperty(PLACEHOLDER_LAYER, 'visibility', 'visible')
+  }
   const { west, south, east, north } = frame.bounds
   const coordinates: maplibregl.Coordinates = [
     [west, north],
@@ -412,9 +452,10 @@ const frameLoader = new FrameLoader<Frame[]>(
       displayedKey = key
       if (wasPlaying) setPlaying(true)
       setStatus(null)
-      // Preload the whole window (backend whole-frames + this
-      // viewport's tiles) so playback/scrubbing flows on caches.
-      warmBackendFrames(radarId)
+      // Preload this viewport's tiles for the whole window so
+      // playback/scrubbing flows on caches; bulk whole-frame
+      // warming follows once the preload lands (see deferredWarm).
+      deferredWarm = { radarId, deadline: Date.now() + WARM_DEFER_MS }
       preloadSlideshow()
     },
     onError: (key, err) => handleFrameLoadError(key, err),
@@ -558,9 +599,21 @@ async function init() {
     setPlaying(false)
     showFrame(index + 1)
   })
+  // A drag fires `input` far faster than a frame can change: each
+  // showFrame re-points the tile source and re-fetches the
+  // placeholder, so uncoalesced drags queued tile renders for
+  // frames already skipped past. Collapse a burst to the latest
+  // target, one show per animation frame.
+  let scrubTarget: number | null = null
+  let scrubRaf = 0
   scrub.addEventListener('input', () => {
     setPlaying(false)
-    showFrame(Number(scrub.value))
+    scrubTarget = Number(scrub.value)
+    if (scrubRaf) return
+    scrubRaf = requestAnimationFrame(() => {
+      scrubRaf = 0
+      if (scrubTarget !== null) showFrame(scrubTarget)
+    })
   })
   speedSel.addEventListener('change', () => playing && setPlaying(true))
   opacity.addEventListener('input', () => {
@@ -582,9 +635,16 @@ async function init() {
   })
 
   // Preload progress for the whole-window warm (tile counts only;
-  // backend whole-frame warming has no progress channel).
+  // backend whole-frame warming has no progress channel). Also
+  // releases the deferred bulk whole-frame warm once the preload
+  // has landed — or, if it is taking a long time (cold cache),
+  // after WARM_DEFER_MS so placeholders still get filled.
   setInterval(() => {
     const progress = prefetcher.preloadProgress()
+    if (deferredWarm && (!progress || progress.done >= progress.total || Date.now() >= deferredWarm.deadline)) {
+      warmBackendFrames(deferredWarm.radarId)
+      deferredWarm = null
+    }
     preloadStatus.textContent =
       progress && progress.done < progress.total
         ? `Preloading slideshow… ${Math.round((100 * progress.done) / progress.total)}% (${progress.done}/${progress.total} tiles)`

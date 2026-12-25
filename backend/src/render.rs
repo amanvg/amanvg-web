@@ -257,9 +257,22 @@ pub fn render_velocity(bytes: &[u8], site: &str, size: u32) -> Result<Frame> {
 /// without rendering a PNG. Cheaper than [`render_product`] (decode
 /// only), so listing endpoints can place frames precisely without
 /// waiting for each frame to be rendered first.
+/// Exact bounds of the lowest tilt carrying `product` in an
+/// already-decoded `scan` (decode-only, no PNG). Callers that already
+/// hold the decoded volume — e.g. the bounds warmer, sharing the
+/// tile path's [`DecodeCache`](crate::api::DecodeCache) — use this
+/// instead of decoding the volume a second time.
+pub fn frame_bounds_from_scan(
+    scan: &nexrad::model::data::Scan,
+    site: &str,
+    product: Product,
+) -> Result<Bounds> {
+    Ok(Bounds::from(lowest_field(scan, site, product)?.extent))
+}
+
 pub fn frame_bounds(bytes: &[u8], site: &str, product: Product) -> Result<Bounds> {
     let scan = nexrad::load(bytes.to_vec()).context("decoding Level II volume")?;
-    Ok(Bounds::from(lowest_field(&scan, site, product)?.extent))
+    frame_bounds_from_scan(&scan, site, product)
 }
 
 /// Tile edge length in pixels (XYZ slippy-map convention).

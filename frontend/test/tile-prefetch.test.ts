@@ -70,6 +70,9 @@ test('prefetcher: requests each tile once, then reset allows again', async () =>
   const fetched: string[] = []
   const prefetcher = new TilePrefetcher(resolvingFetch(fetched))
   const first = prefetcher.prefetch([frame], world, 6, urlFor)
+  // Let the (immediately resolving) fetches drain so nothing is
+  // still pending/active when the duplicate batch is requested.
+  await new Promise((r) => setTimeout(r, 0))
   const second = prefetcher.prefetch([frame], world, 6, urlFor)
   assert.ok(first.length > 0)
   assert.deepEqual(second, [])
@@ -185,6 +188,64 @@ test('preloadAll: near tiles jump ahead of pending preload tiles', async () => {
   gates.get(started[0])!.resolve({ arrayBuffer: () => Promise.resolve() })
   await new Promise((r) => setTimeout(r, 20))
   assert.ok(started.slice(MAX_PREFETCH_CONCURRENCY).some((u) => u.startsWith('-88/')))
+})
+
+test('prefetch promotes pending preload tiles ahead of the rest of the preload queue', async () => {
+  const gates = new Map<string, ReturnType<typeof deferred>>()
+  const started: string[] = []
+  const prefetcher = new TilePrefetcher((url) => {
+    started.push(url)
+    const gate = deferred<{ arrayBuffer: () => Promise<unknown> }>()
+    gates.set(url, gate)
+    return gate.promise
+  })
+  const mk = (west: number): PrefetchableFrame => ({
+    bounds: { west, south: 33, east: west + 12, north: 43 },
+    product: 'reflectivity',
+    radar: 'KDDC',
+    time: '2026-12-25T00:03:21Z',
+  })
+  // Preload all three; the cap fills with the first frame's tiles
+  // and the other two wait deep in the preload queue.
+  prefetcher.preloadAll([mk(-112), mk(-88), mk(-64)], world, 8, urlFor)
+  assert.equal(started.length, MAX_PREFETCH_CONCURRENCY)
+  assert.ok(started.every((u) => u.startsWith('-112/')))
+  // A near prefetch for the third frame (already `seen` as preload
+  // work) must jump it to the front instead of being a no-op.
+  const promoted = prefetcher.prefetch([mk(-64)], world, 8, urlFor)
+  assert.ok(promoted.length > 0)
+  // Free one slot: the next tile started must be from the near frame,
+  // not the second preload frame.
+  gates.get(started[0])!.resolve({ arrayBuffer: () => Promise.resolve() })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.ok(
+    started.slice(MAX_PREFETCH_CONCURRENCY).some((u) => u.startsWith('-64/')),
+    `expected a promoted -64 tile, started: ${started.slice(MAX_PREFETCH_CONCURRENCY).join(', ')}`,
+  )
+  assert.ok(
+    !started.slice(MAX_PREFETCH_CONCURRENCY).some((u) => u.startsWith('-88/')),
+    'second preload frame must stay behind the promoted near frame',
+  )
+  for (const gate of gates.values()) gate.resolve({ arrayBuffer: () => Promise.resolve() })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(new Set(started).size, started.length, 'promotion must not fetch a tile twice')
+})
+
+test('isFrameWarmed: false before fetching, true once every viewport tile downloaded, false after reset', async () => {
+  const fetched: string[] = []
+  const prefetcher = new TilePrefetcher(resolvingFetch(fetched))
+  const view = { west: -100, south: 37, east: -96, north: 39 }
+  assert.equal(prefetcher.isFrameWarmed(frame, view, 6, urlFor), false)
+  prefetcher.prefetch([frame], view, 6, urlFor)
+  // Queued/in-flight does not count: only completed downloads do.
+  assert.equal(prefetcher.isFrameWarmed(frame, view, 6, urlFor), false)
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(prefetcher.isFrameWarmed(frame, view, 6, urlFor), true)
+  // A different frame (different bounds, hence different tile URLs
+  // under this test's urlFor) is not warmed by this one's tiles.
+  assert.equal(prefetcher.isFrameWarmed({ ...frame, bounds: { ...frame.bounds, west: -90 } }, view, 6, urlFor), false)
+  prefetcher.reset()
+  assert.equal(prefetcher.isFrameWarmed(frame, view, 6, urlFor), false)
 })
 
 test('prefetcher: reset aborts in-flight requests', async () => {
