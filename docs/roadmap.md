@@ -96,3 +96,22 @@ vertical slices before new data sources.
     signal lives in greens/yellows. Rework the low end (and possibly
     drop the pure-blue steps) while keeping the 5 dBZ steps and the
     #7 alpha ramp; regenerate `colorbar.ts` and bump `RENDER_VERSION`.
+
+11. **Radar station selector: "Show/Hide Radar Buttons" next to
+    "Use My Location" (RadarScope).** Investigate how RadarScope's
+    station selector works — the toggle next to its "Use My
+    Location" button that shows/hides radar-station buttons on the
+    map — rather than our current dropdown + text search + ◎
+    Nearest button in the toolbar. Questions to answer: are the
+    buttons map-anchored markers (tap a station on the map to
+    select it) or a toolbar row? Do they show coverage circles,
+    liveness/status, or distance? What happens at different zoom
+    levels (all ~170 sites vs. only those in view)? Which site is
+    highlighted as active, and does selecting one fly to it?
+    Compare against `frontend/src/main.ts` (`radarSelect`,
+    `radarSearch`, `locateBtn`, `setRadarMarker`) and
+    `/api/radars` (registry + `?lat=&lon=` nearest probe); decide
+    whether to replace the dropdown with on-map station buttons
+    or add them alongside it. REA against the RadarScope binary /
+    `docs/radarscope-findings.md` if the UI behaviour isn't
+    observable from screenshots alone.
