@@ -1,18 +1,19 @@
 //! HTTP service: the axum skeleton from `docs/api-contract.md`.
 //!
-//! Endpoints (reflectivity only, per `docs/mvp-scope.md`):
+//! Endpoints (lowest-tilt reflectivity and radial velocity, per `docs/mvp-scope.md`):
 //!
 //! * `GET /api/radars` — site registry (all sites, or the nearest one when
 //!   `?lat=`/`?lon=` are given).
 //! * `GET /api/frames?product=reflectivity&radar=KDDC&limit=6` — the most
 //!   recent volumes for a site, newest first, with frame URLs.
-//! * `GET /api/frame.png?product=reflectivity&radar=KDDC&time=…` — a
+//! * `GET /api/frame.png?product=velocity&radar=KDDC&time=…` — a
 //!   georeferenced PNG for one volume. Frames are immutable by time, so
 //!   rendered PNGs are cached on disk and served with ETag / Last-Modified
 //!   conditional-request support.
 //!
 //! Frame bounds in `/api/frames` are the exact extent of each volume's
-//! lowest reflectivity tilt (decode-only, cached in the frame cache);
+//! lowest tilt for the requested product (decode-only, cached in the
+//! frame cache);
 //! the site's nominal 230 km coverage extent is only a fallback when a
 //! volume cannot be decoded.
 
@@ -33,7 +34,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::cache::DiskCache;
 use crate::fetch::Fetcher;
-use crate::render::{frame_bounds, render_reflectivity, Bounds};
+use nexrad::model::data::Product;
+
+use crate::render::{frame_bounds, render_product, Bounds};
 use crate::sources::{fetch_scan, list_scans, validate_site, ScanRef};
 
 /// Shared service state.
@@ -144,14 +147,23 @@ fn nominal_bounds(site_id: &str) -> Option<Bounds> {
     Some(Bounds::from(extent))
 }
 
+/// Only reflectivity and velocity are served; other moments are a
+/// one-line addition here (and a matching colorbar in the frontend).
+fn parse_product(raw: Option<&str>) -> Option<Product> {
+    match raw.unwrap_or("reflectivity") {
+        "reflectivity" => Some(Product::Reflectivity),
+        "velocity" => Some(Product::Velocity),
+        _ => None,
+    }
+}
+
 async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQuery>) -> Response {
-    let product = q.product.as_deref().unwrap_or("reflectivity");
-    if product != "reflectivity" {
+    let Some(product) = parse_product(q.product.as_deref()) else {
         return api_error(
             StatusCode::BAD_REQUEST,
-            "only product=reflectivity is supported",
+            "only product=reflectivity or velocity is supported",
         );
-    }
+    };
     let Some(radar) = q.radar.as_deref() else {
         return api_error(StatusCode::BAD_REQUEST, "radar query parameter is required");
     };
@@ -188,7 +200,9 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
         let frame_cache = state.frame_cache.clone();
         let scan = scan.clone();
         handles.push(tokio::spawn(async move {
-            exact_bounds(&fetcher, &frame_cache, &scan).await.unwrap_or(fallback)
+            exact_bounds(&fetcher, &frame_cache, &scan, product)
+                .await
+                .unwrap_or(fallback)
         }));
     }
     let mut bounds_iter = Vec::with_capacity(handles.len());
@@ -206,11 +220,12 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
             FrameDto {
                 time: time.clone(),
                 url: format!(
-                    "/api/frame.png?product=reflectivity&radar={}&time={time}",
+                    "/api/frame.png?product={}&radar={}&time={time}",
+                    product.as_str(),
                     scan.site
                 ),
                 bounds,
-                product: "reflectivity",
+                product: product.as_str(),
                 radar: scan.site,
             }
         })
@@ -219,45 +234,53 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
 }
 
 /// Cache key for a volume's exact bounds (JSON body in the frame cache).
-pub fn frame_bounds_key(site: &str, time: &DateTime<Utc>) -> String {
+pub fn frame_bounds_key(site: &str, time: &DateTime<Utc>, product: Product) -> String {
     format!(
-        "radard://frame-bounds?product=reflectivity&radar={site}&time={}",
+        "radard://frame-bounds?product={}&radar={site}&time={}",
+        product.as_str(),
         time.to_rfc3339()
     )
 }
 
-fn cached_bounds(cache: &DiskCache, site: &str, time: &DateTime<Utc>) -> Option<Bounds> {
-    let key = frame_bounds_key(site, time);
+fn cached_bounds(cache: &DiskCache, site: &str, time: &DateTime<Utc>, product: Product) -> Option<Bounds> {
+    let key = frame_bounds_key(site, time, product);
     cache.meta(&key)?;
     serde_json::from_slice(&cache.read_body(&key).ok()?).ok()
 }
 
-fn store_bounds(cache: &DiskCache, site: &str, time: &DateTime<Utc>, bounds: &Bounds) {
+fn store_bounds(cache: &DiskCache, site: &str, time: &DateTime<Utc>, product: Product, bounds: &Bounds) {
     let Ok(body) = serde_json::to_vec(bounds) else {
         return;
     };
-    let _ = cache.store(&frame_bounds_key(site, time), &body, None, None, Some("application/json"));
+    let _ = cache.store(
+        &frame_bounds_key(site, time, product),
+        &body,
+        None,
+        None,
+        Some("application/json"),
+    );
 }
 
-/// Exact bounds for `scan`, from the bounds cache if present, else by
-/// fetching the volume through the cache and decoding its lowest
-/// reflectivity tilt. `None` on any failure (caller falls back).
+/// Exact bounds for `scan`'s lowest `product` tilt, from the bounds
+/// cache if present, else by fetching the volume through the cache and
+/// decoding it. `None` on any failure (caller falls back).
 async fn exact_bounds(
     fetcher: &Fetcher,
     frame_cache: &DiskCache,
     scan: &ScanRef,
+    product: Product,
 ) -> Option<Bounds> {
-    if let Some(bounds) = cached_bounds(frame_cache, &scan.site, &scan.time) {
+    if let Some(bounds) = cached_bounds(frame_cache, &scan.site, &scan.time, product) {
         return Some(bounds);
     }
     let fetched = fetch_scan(fetcher, scan).await.ok()?;
     let site = scan.site.clone();
     let bytes = fetched.bytes;
-    let bounds = match tokio::task::spawn_blocking(move || frame_bounds(&bytes, &site)).await {
+    let bounds = match tokio::task::spawn_blocking(move || frame_bounds(&bytes, &site, product)).await {
         Ok(Ok(bounds)) => bounds,
         _ => return None,
     };
-    store_bounds(frame_cache, &scan.site, &scan.time, &bounds);
+    store_bounds(frame_cache, &scan.site, &scan.time, product, &bounds);
     Some(bounds)
 }
 
@@ -272,9 +295,10 @@ struct FrameQuery {
 }
 
 /// Deterministic cache key for a rendered frame.
-pub fn frame_cache_key(site: &str, time: &DateTime<Utc>, size: u32) -> String {
+pub fn frame_cache_key(site: &str, time: &DateTime<Utc>, product: Product, size: u32) -> String {
     format!(
-        "radard://frame?product=reflectivity&radar={site}&time={}&size={size}",
+        "radard://frame?product={}&radar={site}&time={}&size={size}",
+        product.as_str(),
         time.to_rfc3339()
     )
 }
@@ -310,13 +334,12 @@ async fn frame_png(
     headers: axum::http::HeaderMap,
     Query(q): Query<FrameQuery>,
 ) -> Response {
-    let product = q.product.as_deref().unwrap_or("reflectivity");
-    if product != "reflectivity" {
+    let Some(product) = parse_product(q.product.as_deref()) else {
         return api_error(
             StatusCode::BAD_REQUEST,
-            "only product=reflectivity is supported",
+            "only product=reflectivity or velocity is supported",
         );
-    }
+    };
     let Some(radar) = q.radar.as_deref() else {
         return api_error(StatusCode::BAD_REQUEST, "radar query parameter is required");
     };
@@ -335,7 +358,7 @@ async fn frame_png(
     };
     let size = q.size.unwrap_or(1024).clamp(256, 2048);
 
-    let key = frame_cache_key(&site, &time, size);
+    let key = frame_cache_key(&site, &time, product, size);
     let etag = frame_etag(&key);
 
     // Conditional requests: answer 304 without touching the cache or disk.
@@ -382,7 +405,7 @@ async fn frame_png(
         Ok(f) => f,
         Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
-    let frame = match render_reflectivity(&fetched.bytes, &site, size) {
+    let frame = match render_product(&fetched.bytes, &site, product, size) {
         Ok(f) => f,
         Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
@@ -395,7 +418,7 @@ async fn frame_png(
     );
     // Warm the bounds cache so the next /api/frames listing is exact
     // without a decode of its own.
-    store_bounds(&state.frame_cache, &site, &frame.time, &frame.bounds);
+    store_bounds(&state.frame_cache, &site, &frame.time, product, &frame.bounds);
     frame_response(frame.png, &etag, &frame.time)
 }
 

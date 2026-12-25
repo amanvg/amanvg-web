@@ -8,8 +8,12 @@
   <body>
     <div id="app">
       <header id="toolbar">
-        <div class="brand">📡 <strong>radar</strong> <span class="muted">reflectivity · lowest tilt</span></div>
+        <div class="brand">📡 <strong>radar</strong> <span id="product-label" class="muted">reflectivity · lowest tilt</span></div>
         <div class="controls">
+          <select id="product-select" aria-label="Product">
+            <option value="reflectivity" selected>Reflectivity</option>
+            <option value="velocity">Velocity</option>
+          </select>
           <input id="radar-search" type="text" placeholder="Search radar…" autocomplete="off" />
           <select id="radar-select" aria-label="Radar site"></select>
           <button id="locate" type="button" title="Nearest radar to my location">◎ Nearest</button>
@@ -43,7 +47,7 @@
         <div id="legend" aria-label="Reflectivity legend, decibels">
           <div id="colorbar"></div>
           <div id="colorbar-ticks"></div>
-          <span class="legend-label">Reflectivity (dBZ)</span>
+          <span id="legend-label" class="legend-label">Reflectivity (dBZ)</span>
         </div>
       </footer>
     </div>

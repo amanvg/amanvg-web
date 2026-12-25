@@ -3,7 +3,7 @@ import type { FeatureCollection } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './style.css'
 import { frameImageUrl, listFrames, listRadars, nearestRadar, type Frame, type Radar } from './api'
-import { colorbarGradient, REFLECTIVITY_SCALE } from './colorbar'
+import { PRODUCT_SCALES, scaleGradient, scalePosition, type ProductId } from './colorbar'
 
 const FRAME_SOURCE = 'radar-frame'
 const FRAME_LAYER = 'radar-frame-layer'
@@ -19,6 +19,7 @@ const $ = <T extends HTMLElement>(sel: string) => {
 }
 
 const mapEl = $('#map')
+const productSelect = $<HTMLSelectElement>('#product-select')
 const radarSelect = $<HTMLSelectElement>('#radar-select')
 const radarSearch = $<HTMLInputElement>('#radar-search')
 const locateBtn = $<HTMLButtonElement>('#locate')
@@ -33,15 +34,25 @@ const frameCount = $('#frame-count')
 const statusEl = $('#status')
 const colorbar = $('#colorbar')
 const colorbarTicks = $('#colorbar-ticks')
+const legendLabel = $('#legend-label')
+const productLabel = $('#product-label')
 
-colorbar.style.background = colorbarGradient()
-for (const level of REFLECTIVITY_SCALE) {
-  const tick = document.createElement('span')
-  tick.textContent = String(level.dbz)
-  tick.style.left = `${(REFLECTIVITY_SCALE.indexOf(level) / REFLECTIVITY_SCALE.length) * 100}%`
-  colorbarTicks.append(tick)
+function renderLegend(product: ProductId) {
+  const scale = PRODUCT_SCALES[product]
+  colorbar.style.background = scaleGradient(scale)
+  colorbarTicks.replaceChildren()
+  for (const level of scale.levels) {
+    const tick = document.createElement('span')
+    tick.textContent = String(level.value)
+    tick.style.left = `${scalePosition(scale, level.value)}%`
+    colorbarTicks.append(tick)
+  }
+  legendLabel.textContent = scale.label
+  productLabel.textContent = `${product} · lowest tilt`
 }
 
+let product: ProductId =
+  new URLSearchParams(location.search).get('product') === 'velocity' ? 'velocity' : 'reflectivity'
 let radars: Radar[] = []
 let frames: Frame[] = []
 let index = 0
@@ -153,9 +164,9 @@ function setPlaying(value: boolean) {
 }
 
 async function loadFrames(radarId: string, keepLatest = true) {
-  setStatus(`Loading frames for ${radarId}…`)
+  setStatus(`Loading ${product} frames for ${radarId}…`)
   try {
-    const next = await listFrames(radarId)
+    const next = await listFrames(radarId, product)
     if (next.length === 0) throw new Error('no volumes returned')
     const wasPlaying = playing
     frames = next
@@ -188,6 +199,8 @@ function selectRadar(id: string, fly = true) {
 }
 
 async function init() {
+  productSelect.value = product
+  renderLegend(product)
   const initial = new URLSearchParams(location.search).get('radar') ?? 'KDDC'
   try {
     radars = await listRadars()
@@ -235,6 +248,16 @@ async function init() {
   })
 
   radarSelect.addEventListener('change', () => selectRadar(radarSelect.value))
+  productSelect.addEventListener('change', () => {
+    product = productSelect.value as ProductId
+    const params = new URLSearchParams(location.search)
+    params.set('product', product)
+    history.replaceState(null, '', `${location.pathname}?${params}`)
+    renderLegend(product)
+    setPlaying(false)
+    currentUrl = null // force a fresh image update for the new product
+    if (radarSelect.value) loadFrames(radarSelect.value)
+  })
   radarSearch.addEventListener('input', () => {
     const q = radarSearch.value.trim().toUpperCase()
     for (const opt of radarSelect.options) {

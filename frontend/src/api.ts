@@ -49,9 +49,13 @@ export function nearestRadar(lat: number, lon: number): Promise<Radar[]> {
   return getJson<Radar[]>(`/api/radars?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`)
 }
 
-export async function listFrames(radar: string, limit = 10): Promise<Frame[]> {
+export async function listFrames(
+  radar: string,
+  product: string = 'reflectivity',
+  limit = 10,
+): Promise<Frame[]> {
   const raw = await getJson<Frame[]>(
-    `/api/frames?product=reflectivity&radar=${encodeURIComponent(radar)}&limit=${limit}`,
+    `/api/frames?product=${encodeURIComponent(product)}&radar=${encodeURIComponent(radar)}&limit=${limit}`,
   )
   // API returns newest first; the loop plays oldest -> newest.
   return raw

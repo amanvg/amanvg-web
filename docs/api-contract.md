@@ -1,4 +1,4 @@
-# API contract (implemented 2026-12-25 for reflectivity; evolves)
+# API contract (implemented 2026-12-25 for reflectivity + velocity; evolves)
 
 ```
 GET /api/radars
@@ -7,7 +7,8 @@ GET /api/radars
 
 GET /api/frames?product=reflectivity&radar=KDDC&limit=6
   -> [{ time: "2026-12-25T04:53:00Z", url: "/api/frame.png?...", bounds: {...}, product, radar }]
-  (newest first; bounds are the exact extent of each volume's lowest tilt)
+  (newest first; bounds are the exact extent of each volume's lowest tilt
+   for the requested product — velocity's max range is often shorter)
 
 GET /api/frame.png?product=reflectivity&radar=KDDC&time=2026-12-25T04:53:00Z
   -> image/png, georeferenced by construction; 1024x1024 by default

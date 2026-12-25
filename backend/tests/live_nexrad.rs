@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use radard::api;
 use radard::cache::DiskCache;
 use radard::fetch::Fetcher;
-use radard::render::{frame_bounds, render_reflectivity};
+use radard::render::{frame_bounds, render_product, render_reflectivity, render_velocity};
 use radard::sources::{fetch_scan, latest_scan, list_scans};
 
 fn live_cache(tag: &str) -> PathBuf {
@@ -35,7 +35,26 @@ async fn live_list_fetch_render_kddc() {
 
     let frame = render_reflectivity(&fetched.bytes, "KDDC", 512).unwrap();
     // Decode-only bounds must agree exactly with the rendered frame's.
-    assert_eq!(frame_bounds(&fetched.bytes, "KDDC").unwrap(), frame.bounds);
+    assert_eq!(
+        frame_bounds(&fetched.bytes, "KDDC", nexrad::model::data::Product::Reflectivity).unwrap(),
+        frame.bounds
+    );
+
+    // Velocity: lowest-tilt render + decode-only bounds agree, and its
+    // extent is its own (velocity max range is often shorter).
+    let velocity = render_velocity(&fetched.bytes, "KDDC", 512).unwrap();
+    assert!(velocity.png.starts_with(b"\x89PNG"), "not a PNG");
+    assert_eq!((velocity.width, velocity.height), (512, 512));
+    assert_eq!(
+        frame_bounds(&fetched.bytes, "KDDC", nexrad::model::data::Product::Velocity).unwrap(),
+        velocity.bounds
+    );
+    assert_eq!(
+        render_product(&fetched.bytes, "KDDC", nexrad::model::data::Product::Velocity, 512)
+            .unwrap()
+            .bounds,
+        velocity.bounds
+    );
     assert!(frame.png.starts_with(b"\x89PNG"), "not a PNG");
     assert_eq!((frame.width, frame.height), (512, 512));
     // KDDC (Dodge City, KS, ~37.76, -100.01) must fall inside the extent.

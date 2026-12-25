@@ -102,7 +102,7 @@ async fn frames_validates_inputs_without_network() {
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        get(&app, "/api/frames?radar=KDDC&product=velocity").await.0,
+        get(&app, "/api/frames?radar=KDDC&product=spectrum_width").await.0,
         StatusCode::BAD_REQUEST
     );
 }
@@ -120,7 +120,7 @@ async fn frame_png_validates_inputs_without_network() {
     assert_eq!(
         get(
             &app,
-            "/api/frame.png?radar=KDDC&time=2026-12-25T00:03:21Z&product=velocity"
+            "/api/frame.png?radar=KDDC&time=2026-12-25T00:03:21Z&product=spectrum_width"
         )
         .await
         .0,

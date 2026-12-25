@@ -59,13 +59,16 @@ enum Cmd {
         #[arg(long)]
         date: Option<String>,
     },
-    /// Render the lowest-tilt reflectivity PNG for a site
+    /// Render the lowest-tilt PNG for a site
     Render {
         /// Four-letter site id, e.g. KDDC
         radar: String,
         /// Volume time (RFC 3339, e.g. 2026-12-25T00:03:21Z); default: latest
         #[arg(long)]
         time: Option<String>,
+        /// Product to render: reflectivity or velocity (default: reflectivity)
+        #[arg(long, default_value = "reflectivity")]
+        product: String,
         /// Square PNG size in pixels (default: 1024)
         #[arg(long, default_value_t = 1024)]
         size: u32,
@@ -158,9 +161,13 @@ async fn main() -> Result<()> {
         Cmd::Render {
             radar,
             time,
+            product,
             size,
             out,
         } => {
+            let product: nexrad::model::data::Product = product
+                .parse()
+                .with_context(|| format!("unknown product: {product} (use reflectivity or velocity)"))?;
             let cache = DiskCache::at(root.join("cache"))?;
             let fetcher = Fetcher::new(cache)?;
             let site = radard::sources::validate_site(&radar)?;
@@ -179,7 +186,7 @@ async fn main() -> Result<()> {
                 None => radard::sources::latest_scan(&fetcher, &site).await?,
             };
             let fetched = radard::sources::fetch_scan(&fetcher, &scan).await?;
-            let frame = radard::render::render_reflectivity(&fetched.bytes, &site, size)?;
+            let frame = radard::render::render_product(&fetched.bytes, &site, product, size)?;
             std::fs::write(&out, &frame.png)
                 .with_context(|| format!("writing {}", out.display()))?;
             println!("source:   {}", source_label(fetched.source));

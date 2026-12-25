@@ -1,7 +1,8 @@
 # radard — backend
 
 Rust backend for the radar app (see `../docs/architecture.md`). It serves
-lowest-tilt NEXRAD Level II reflectivity as georeferenced PNGs, fetched
+lowest-tilt NEXRAD Level II reflectivity and radial velocity as
+georeferenced PNGs, fetched
 through a good-citizen disk cache.
 
 ## How it works
@@ -39,7 +40,7 @@ backend/
     fetch.rs      Fetcher: the good-citizen flow above (Source provenance)
     sources.rs    Level II adapter: S3 ListBucket parsing, ScanRef,
                   latest-scan lookup, per-source TTLs
-    render.rs     nexrad decode → lowest-tilt reflectivity → georeferenced PNG
+    render.rs     nexrad decode → lowest-tilt product → georeferenced PNG
     api.rs        axum service: /api/radars, /api/frames, /api/frame.png
     main.rs       CLI: fetch|info|clear|scans|render|serve
   tests/
@@ -105,4 +106,4 @@ GET /api/frame.png?radar=KDDC&time=…Z      # georeferenced PNG (1024px)
 `../frontend` — MapLibre + OSM overlay for `/api/frame.png` (bounds from
 `/api/frames`), reflectivity colorbar matching this crate's render scale,
 time loop over `/api/frames`, radar picker via `/api/radars?lat=&lon=`.
-Next, in vertical slices: velocity, composite, slippy tiles, MRMS spike.
+Next, in vertical slices: composite, slippy tiles, MRMS spike. (See `../docs/roadmap.md`.)

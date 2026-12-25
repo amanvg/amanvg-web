@@ -30,10 +30,10 @@ returned by `/api/frames` are rebased onto it.
 - Radar picker from `/api/radars`, text search, and ◎ Nearest via geolocation
   (`/api/radars?lat=&lon=`). `?radar=KDDC` deep-links a site.
 - Reflectivity colorbar that exactly matches the backend's render scale
-  (`nexrad-render` `reflectivity_scale`, 5 dBZ steps) — see `src/colorbar.ts`.
+  (`nexrad-render` `reflectivity_scale` / `velocity_scale`) — see `src/colorbar.ts`.
   If the backend swaps in an NWS palette, regenerate that table there.
 
 ## Not yet
 
-Velocity / dual-pol, slippy tiles, MRMS composite, PWA manifest + offline
+Dual-pol, slippy tiles, MRMS composite, PWA manifest + offline
 shell, dark basemap. Those are vertical slices on top of this shell.

@@ -14,7 +14,9 @@ vertical slices before new data sources.
    the lowest reflectivity tilt only (no PNG) and `/api/frames`
    resolves exact bounds in parallel, cached in the frame cache;
    nominal bounds are only a fallback when a volume fails to decode.
-3. **Velocity.** Next vertical slice. Same Level II volumes already
+3. **Velocity.** ✅ Done — `render_product()` + `product=velocity` API +
+   product switcher and diverging velocity colorbar in the frontend.
+   Same Level II volumes already
    fetched/cached; the API already has a `product=` parameter (currently
    rejecting anything but `reflectivity`). Generalize `render.rs` /
    `api.rs` to `Product::Velocity`, add a product switcher + diverging
