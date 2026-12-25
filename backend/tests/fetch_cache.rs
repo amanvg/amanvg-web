@@ -194,3 +194,29 @@ async fn entries_are_keyed_by_url() {
     assert_eq!(cache.meta(&url_a).unwrap().size, 3);
     assert_eq!(cache.meta(&url_b).unwrap().size, 12);
 }
+
+/// Single-flight: concurrent `get()` calls for the same URL coalesce into
+/// one upstream request; all callers share the leader's body.
+#[tokio::test]
+async fn concurrent_gets_coalesce_into_one_request() {
+    let dir = cache_dir("single-flight");
+    let server = TestServer::start(vec![
+        Reply::ok(b"shared-volume").delayed(Duration::from_millis(300))
+    ]);
+    let url = format!("{}/volume.bin", server.base);
+    let f = fetcher(dir.path(), None);
+
+    let mut handles = Vec::new();
+    for _ in 0..8 {
+        let f = f.clone();
+        let url = url.clone();
+        handles.push(tokio::spawn(
+            async move { f.get(&url, Duration::ZERO).await },
+        ));
+    }
+    for handle in handles {
+        let fetched = handle.await.unwrap().unwrap();
+        assert_eq!(fetched.bytes.to_vec(), b"shared-volume");
+    }
+    assert_eq!(server.request_count(), 1, "concurrent gets must coalesce");
+}

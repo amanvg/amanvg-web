@@ -13,7 +13,10 @@ use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, Utc};
 use nexrad::model::data::Product;
 use nexrad::model::geo::{GeoExtent, GeoPoint, RadarCoordinateSystem};
-use nexrad::render::{default_scale, render_sweep, Color, RenderOptions};
+use nexrad::render::{
+    default_scale, render_sweep, Color, ColorScale, ColorScaleLevel, DiscreteColorScale,
+    RenderOptions,
+};
 use serde::{Deserialize, Serialize};
 
 /// Geographic bounds of a rendered frame (degrees). `west`/`east` are
@@ -50,12 +53,61 @@ pub struct Frame {
     pub height: u32,
 }
 
-/// Decode `bytes` (one Level II volume) and render the lowest tilt's
-/// reflectivity as a square PNG of `size` × `size` pixels.
+/// NWS-standard reflectivity palette (dBZ → hex), as used on weather.gov
+/// radar imagery: light blue/cyan for light rain through greens, yellow,
+/// orange and red to magenta and white for extreme values. This is the
+/// single source of truth for reflectivity color — `frontend/src/colorbar.ts`
+/// is regenerated from [`nws_reflectivity_scale`] and must stay in sync.
 ///
-/// Color uses the `nexrad` crate's default reflectivity scale; swapping in a
-/// hand-rolled NWS palette is a localized change here (and in the
-/// colorbar, once the frontend lands).
+/// Thresholds are 5 dBZ steps; a value takes the color of the highest
+/// level at or below it (values below 5 dBZ take the 0 level, black).
+/// Hex values are stored as 8-bit RGBA so the frontend's hex strings match
+/// the rendered bytes exactly.
+pub const NWS_REFLECTIVITY: &[(f32, &str)] = &[
+    (0.0, "#000000"),
+    (5.0, "#00c8ff"),
+    (10.0, "#0080ff"),
+    (15.0, "#0000ff"),
+    (20.0, "#00ff00"),
+    (25.0, "#40ff40"),
+    (30.0, "#00c800"),
+    (35.0, "#ffff00"),
+    (40.0, "#ffc040"),
+    (45.0, "#ff8000"),
+    (50.0, "#ff0000"),
+    (55.0, "#ff0080"),
+    (60.0, "#ff00ff"),
+    (65.0, "#c000ff"),
+    (70.0, "#ffffff"),
+    (75.0, "#ffffff"),
+];
+
+fn hex_color(hex: &str) -> Color {
+    debug_assert_eq!(hex.len(), 7);
+    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0);
+    Color::from_rgba8([byte(1), byte(3), byte(5), 255])
+}
+
+/// The NWS reflectivity scale from [`NWS_REFLECTIVITY`].
+pub fn nws_reflectivity_scale() -> DiscreteColorScale {
+    DiscreteColorScale::new(
+        NWS_REFLECTIVITY
+            .iter()
+            .map(|(value, hex)| ColorScaleLevel::new(*value, hex_color(hex)))
+            .collect(),
+    )
+    .expect("NWS_REFLECTIVITY thresholds are finite and non-empty")
+}
+
+/// Render scale for `product`: the NWS palette for reflectivity, the
+/// `nexrad` crate's diverging scale for velocity (and any other moment).
+pub fn product_scale(product: Product) -> ColorScale {
+    match product {
+        Product::Reflectivity => nws_reflectivity_scale().into(),
+        _ => default_scale(product),
+    }
+}
+
 /// The lowest tilt carrying a product, plus everything needed to place
 /// it on a map: its start time, the coordinate system that rendered it,
 /// and the exact extent derived from the field's `max_range_km()`
@@ -123,15 +175,9 @@ fn lowest_field<'a>(
 /// Decode `bytes` (one Level II volume) and render the lowest tilt's
 /// `product` as a square PNG of `size` × `size` pixels.
 ///
-/// Color uses the `nexrad` crate's default scale for the product;
-/// swapping in a hand-rolled NWS palette is a localized change here
-/// (and in the colorbar).
-pub fn render_product(
-    bytes: &[u8],
-    site: &str,
-    product: Product,
-    size: u32,
-) -> Result<Frame> {
+/// Color uses [`product_scale`]: the NWS palette for reflectivity,
+/// the crate's diverging scale for velocity.
+pub fn render_product(bytes: &[u8], site: &str, product: Product, size: u32) -> Result<Frame> {
     if size == 0 {
         return Err(anyhow!("render size must be > 0"));
     }
@@ -142,8 +188,8 @@ pub fn render_product(
         .with_background(Color::TRANSPARENT)
         .with_coord_system(lowest.coord_system)
         .with_extent(lowest.extent);
-    let result =
-        render_sweep(&lowest.field, &default_scale(product), &options).context("rendering sweep")?;
+    let result = render_sweep(&lowest.field, &product_scale(product), &options)
+        .context("rendering sweep")?;
 
     let mut png = Vec::new();
     result.write_png(&mut png).context("encoding PNG")?;
@@ -195,7 +241,9 @@ pub fn tile_extent(z: u32, x: u32, y: u32) -> Option<GeoExtent> {
     }
     let lon = |tx: f64| tx / n * 360.0 - 180.0;
     let lat = |ty: f64| {
-        (f64::sinh(std::f64::consts::PI * (1.0 - 2.0 * ty / n))).atan().to_degrees()
+        (f64::sinh(std::f64::consts::PI * (1.0 - 2.0 * ty / n)))
+            .atan()
+            .to_degrees()
     };
     Some(GeoExtent {
         min: GeoPoint {
@@ -262,7 +310,7 @@ pub fn render_tile(
         .with_coord_system(lowest.coord_system)
         .with_extent(extent);
     let result =
-        render_sweep(&lowest.field, &default_scale(product), &options).context("rendering tile")?;
+        render_sweep(&lowest.field, &product_scale(product), &options).context("rendering tile")?;
     let mut png = Vec::new();
     result.write_png(&mut png).context("encoding PNG")?;
     Ok(Frame {
@@ -278,6 +326,33 @@ pub fn render_tile(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nws_reflectivity_scale_matches_table() {
+        let scale = nws_reflectivity_scale();
+        // Highest threshold at or below the value wins; below 5 dBZ is black.
+        assert_eq!(scale.color(4.9).to_rgba8(), [0, 0, 0, 255]);
+        assert_eq!(scale.color(5.0).to_rgba8(), [0x00, 0xc8, 0xff, 255]);
+        assert_eq!(scale.color(32.0).to_rgba8(), [0x00, 0xc8, 0x00, 255]);
+        assert_eq!(scale.color(52.0).to_rgba8(), [0xff, 0x00, 0x00, 255]);
+        assert_eq!(scale.color(99.0).to_rgba8(), [0xff, 0xff, 0xff, 255]);
+        assert_eq!(scale.levels().len(), NWS_REFLECTIVITY.len());
+    }
+
+    #[test]
+    fn product_scale_uses_nws_only_for_reflectivity() {
+        assert!(matches!(
+            product_scale(Product::Reflectivity),
+            ColorScale::Discrete(_)
+        ));
+        assert_eq!(
+            product_scale(Product::Reflectivity).color(20.0).to_rgba8(),
+            [0x00, 0xff, 0x00, 255]
+        );
+        // Velocity keeps the crate's diverging green/red scale.
+        assert!(product_scale(Product::Velocity).color(-32.0).g > 0.7);
+        assert!(product_scale(Product::Velocity).color(48.0).r > 0.7);
+    }
 
     #[test]
     fn tile_zero_covers_the_world() {

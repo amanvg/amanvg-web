@@ -23,18 +23,28 @@ returned by `/api/frames` are rebased onto it.
 
 ## What it does (MVP, `docs/mvp-scope.md`)
 
-- OSM basemap with slippy tiles from `/tiles/{product}/{radar}/{z}/{x}/{y}.png`
-  (rendered natively per tile, so zoom stays sharp); `/api/frames` gives
-  the frame list and exact bounds.
+- Dark CARTO basemap (default) with a light-OSM switcher; slippy tiles
+  from `/tiles/{product}/{radar}/{z}/{x}/{y}.png` (rendered natively per
+  tile, so zoom stays sharp); `/api/frames` gives the frame list and
+  exact bounds.
 - Time loop over the last 10 volumes: play/pause, step, scrubber, speed,
   auto-refresh every 2 min (keeps the selected UTC time if it still exists).
 - Radar picker from `/api/radars`, text search, and ◎ Nearest via geolocation
   (`/api/radars?lat=&lon=`). `?radar=KDDC` deep-links a site.
-- Reflectivity colorbar that exactly matches the backend's render scale
-  (`nexrad-render` `reflectivity_scale` / `velocity_scale`) — see `src/colorbar.ts`.
-  If the backend swaps in an NWS palette, regenerate that table there.
+- Reflectivity colorbar matching the backend's NWS palette
+  (`render::NWS_REFLECTIVITY` in `backend/src/render.rs`, hex values
+  copied verbatim) and velocity matching `nexrad-render`'s
+  `velocity_scale()` — see `src/colorbar.ts`. Regenerate from the
+  backend scale if it changes; never edit one side alone.
+
+## PWA
+
+`public/manifest.webmanifest` + `public/sw.js` (registered in production
+builds only): the app shell is cached network-first with offline
+fallback, `/api/radars` is stale-while-revalidate, and immutable
+`/tiles/*` + `/api/frame.png` renders are cache-first. Icons in
+`public/icons/` are generated (stdlib-only Python, no external assets).
 
 ## Not yet
 
-Dual-pol, MRMS composite, PWA manifest + offline
-shell, dark basemap. Those are vertical slices on top of this shell.
+Dual-pol, MRMS composite. Those are vertical slices on top of this shell.

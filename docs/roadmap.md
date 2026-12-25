@@ -28,7 +28,15 @@ vertical slices before new data sources.
    (Lambert projection + packing; NOAA ImageServer export returns 400).
    See `docs/data-tracks.md`. Higher risk than #3/#4 — do not start
    until the Level II path is exercised end-to-end.
-6. **Polish.** PWA manifest + offline shell, dark basemap, NWS
-   reflectivity palette swap (regenerate `frontend/src/colorbar.ts`
-   from the new backend scale), single-flight/request coalescing in
-   the backend, real liveness for `/api/radars` `status`.
+6. **Polish.** ✅ Done — PWA manifest + offline-shell service worker
+   (cache-first immutable tiles/frames, SWR radar list), dark CARTO
+   basemap (default, with a light-OSM switcher), NWS reflectivity
+   palette in `render::product_scale()` with `colorbar.ts` regenerated
+   verbatim from `NWS_REFLECTIVITY` (frame/tile cache keys versioned
+   `render=nws1`), single-flight coalescing in `Fetcher::get`, and
+   real liveness: the nearest-site query probes the newest volume's
+   age (`online`/`stale`/`offline`); `?probe=true` probes all sites
+   with bounded concurrency.
+
+   Next: Track B (MRMS GRIB2 spike) if a national view is wanted,
+   or the Tauri wrapper from `docs/architecture.md`.

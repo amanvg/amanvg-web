@@ -20,6 +20,7 @@ const $ = <T extends HTMLElement>(sel: string) => {
 
 const mapEl = $('#map')
 const productSelect = $<HTMLSelectElement>('#product-select')
+const basemapSelect = $<HTMLSelectElement>('#basemap-select')
 const radarSelect = $<HTMLSelectElement>('#radar-select')
 const radarSearch = $<HTMLInputElement>('#radar-search')
 const locateBtn = $<HTMLButtonElement>('#locate')
@@ -65,6 +66,46 @@ let currentTiles: string | null = null
 /// in; MapLibre substitutes {z}/{x}/{y}).
 function tileTemplate(frame: Frame): string {
   return `${import.meta.env.VITE_API_BASE ?? ''}/tiles/${frame.product}/${frame.radar}/{z}/{x}/{y}.png?time=${encodeURIComponent(frame.time)}`
+}
+
+type BasemapId = 'dark' | 'light'
+
+/// Raster basemap styles. Dark is the default: radar colors read far
+/// better on near-black land. Both are free, key-less tile services
+/// (CARTO basemaps on top of OSM data; OSM directly for light).
+function basemapStyle(id: BasemapId): maplibregl.StyleSpecification {
+  const source = id === 'dark'
+    ? {
+        type: 'raster' as const,
+        tiles: ['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'],
+        tileSize: 256,
+        attribution: '© OpenStreetMap contributors © CARTO',
+        maxzoom: 19,
+      }
+    : {
+        type: 'raster' as const,
+        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        tileSize: 256,
+        attribution: '© OpenStreetMap contributors',
+        maxzoom: 19,
+      }
+  return {
+    version: 8,
+    sources: { basemap: source },
+    layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }],
+  }
+}
+
+/// Re-add radar/marker overlays after a `setStyle()` wiped them, if we
+/// have the data to draw. Called from the map's `style.load` handler.
+function restoreOverlays() {
+  if (!map) return
+  const radar = radars.find((r) => r.id === radarSelect.value) ?? radars[0]
+  if (radar) setRadarMarker(radar)
+  if (frames.length) {
+    currentTiles = null
+    showFrame(index)
+  }
 }
 
 function setStatus(msg: string | null) {
@@ -205,35 +246,32 @@ async function init() {
   }
   radarSelect.value = radars.some((r) => r.id === initial) ? initial : (radars[0]?.id ?? '')
 
+  let basemap: BasemapId = basemapSelect.value === 'light' ? 'light' : 'dark'
   map = new maplibregl.Map({
     container: mapEl,
-    style: {
-      version: 8,
-      sources: {
-        osm: {
-          type: 'raster',
-          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-          tileSize: 256,
-          attribution: '© OpenStreetMap contributors',
-          maxzoom: 19,
-        },
-      },
-      layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
-    },
+    style: basemapStyle(basemap),
     center: [-98.4, 37.4], // Dodge City, KS (KDDC)
     zoom: 6,
   })
   map.addControl(new maplibregl.NavigationControl(), 'top-right')
   map.addControl(new maplibregl.ScaleControl(), 'bottom-right')
-  map.on('load', () => {
-    const radar = radars.find((r) => r.id === radarSelect.value) ?? radars[0]
-    if (radar && map) {
-      setRadarMarker(radar)
-      if (initial !== 'KDDC') map.flyTo({ center: [radar.lon, radar.lat], zoom: 6, essential: true })
+  let initialLoad = true
+  map.on('style.load', () => {
+    // First load: position on the requested radar and fetch frames.
+    // Later loads (basemap switch): just restore the overlays.
+    if (initialLoad) {
+      initialLoad = false
+      const radar = radars.find((r) => r.id === radarSelect.value) ?? radars[0]
+      if (radar && initial !== 'KDDC') map?.flyTo({ center: [radar.lon, radar.lat], zoom: 6, essential: true })
+      loadFrames(radarSelect.value)
     }
-    loadFrames(radarSelect.value)
+    restoreOverlays()
   })
 
+  basemapSelect.addEventListener('change', () => {
+    if (!map) return
+    map.setStyle(basemapStyle(basemapSelect.value === 'light' ? 'light' : 'dark'))
+  })
   radarSelect.addEventListener('change', () => selectRadar(radarSelect.value))
   productSelect.addEventListener('change', () => {
     product = productSelect.value as ProductId
@@ -311,6 +349,12 @@ async function init() {
     const id = radarSelect.value
     if (id) void loadFrames(id, index === frames.length - 1)
   }, REFRESH_MS)
+}
+
+// Offline shell (manifest + service worker) in production builds only;
+// dev relies on Vite's proxy and a live backend.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('/sw.js')
 }
 
 void init()

@@ -37,7 +37,7 @@ use crate::fetch::Fetcher;
 use nexrad::model::data::Product;
 
 use crate::render::{frame_bounds, render_product, render_tile, Bounds, TILE_SIZE};
-use crate::sources::{fetch_scan, list_scans, validate_site, ScanRef};
+use crate::sources::{fetch_scan, latest_scan, list_scans, validate_site, ScanRef};
 
 /// Shared service state.
 #[derive(Clone)]
@@ -69,6 +69,9 @@ async fn healthz() -> Json<serde_json::Value> {
 struct RadarsQuery {
     lat: Option<f64>,
     lon: Option<f64>,
+    /// Probe every site's liveness (see `list_radars`); default off
+    /// because a cold cache means ~170 upstream listings.
+    probe: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -78,7 +81,8 @@ struct RadarDto {
     name: String,
     lat: f64,
     lon: f64,
-    /// Honest placeholder: we do not probe every site's liveness.
+    /// Liveness from the newest volume's age (see [`liveness_status`]),
+    /// or `"unknown"` when the site was not probed.
     status: &'static str,
 }
 
@@ -95,16 +99,81 @@ fn radar_dto(entry: &nexrad::model::meta::registry::SiteEntry) -> RadarDto {
     }
 }
 
-async fn list_radars(Query(q): Query<RadarsQuery>) -> Response {
+/// Liveness from a site's newest volume age: a healthy WSR-88D scans
+/// roughly every 4–6 min, so 15 min is comfortably live and an hour is
+/// clearly stale. `None` (no volume found / upstream error) is offline.
+pub fn liveness_status(latest: Option<DateTime<Utc>>, now: DateTime<Utc>) -> &'static str {
+    let Some(latest) = latest else {
+        return "offline";
+    };
+    let age = now.signed_duration_since(latest);
+    if age.num_minutes() <= 15 {
+        "online"
+    } else if age.num_minutes() <= 60 {
+        "stale"
+    } else {
+        "offline"
+    }
+}
+
+/// Probe one site's liveness via the (cached) bucket listing. Never
+/// fails the response: an upstream error just means `"offline"`.
+async fn probe_status(fetcher: &Fetcher, site: &str) -> &'static str {
+    liveness_status(
+        latest_scan(fetcher, site).await.ok().map(|s| s.time),
+        Utc::now(),
+    )
+}
+
+async fn list_radars(State(state): State<Arc<AppState>>, Query(q): Query<RadarsQuery>) -> Response {
     match (q.lat, q.lon) {
         (Some(lat), Some(lon)) => {
             if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
                 return api_error(StatusCode::BAD_REQUEST, "lat/lon out of range");
             }
             match nexrad::model::meta::registry::nearest_site(lat, lon) {
-                Some(entry) => Json(serde_json::json!([radar_dto(entry)])).into_response(),
+                Some(entry) => {
+                    // The nearest site is the one the caller is about to
+                    // use, so probing its single listing is worth it.
+                    let mut dto = radar_dto(entry);
+                    dto.status = probe_status(&state.fetcher, &dto.id).await;
+                    Json(serde_json::json!([dto])).into_response()
+                }
                 None => api_error(StatusCode::NOT_FOUND, "no radar sites available"),
             }
+        }
+        (None, None) if q.probe.unwrap_or(false) => {
+            // Opt-in bulk probe (expensive on a cold cache: ~170 listings,
+            // so bounded concurrency and the listing cache does the rest).
+            let semaphore = Arc::new(tokio::sync::Semaphore::new(8));
+            let mut handles = Vec::new();
+            for entry in nexrad::model::meta::registry::sites() {
+                let fetcher = state.fetcher.clone();
+                let sem = Arc::clone(&semaphore);
+                let id = entry.id.to_string();
+                handles.push(tokio::spawn(async move {
+                    let _permit = sem.acquire_owned().await.ok();
+                    let status = probe_status(&fetcher, &id).await;
+                    (id, status)
+                }));
+            }
+            let mut by_id: HashMap<String, &'static str> = HashMap::new();
+            for handle in handles {
+                if let Ok((id, status)) = handle.await {
+                    by_id.insert(id, status);
+                }
+            }
+            let mut radars: Vec<RadarDto> = nexrad::model::meta::registry::sites()
+                .iter()
+                .map(radar_dto)
+                .collect();
+            for radar in &mut radars {
+                if let Some(status) = by_id.get(&radar.id) {
+                    radar.status = status;
+                }
+            }
+            radars.sort_by(|a, b| a.id.cmp(&b.id));
+            Json(serde_json::json!(radars)).into_response()
         }
         (None, None) => {
             let mut radars: Vec<RadarDto> = nexrad::model::meta::registry::sites()
@@ -243,13 +312,24 @@ pub fn frame_bounds_key(site: &str, time: &DateTime<Utc>, product: Product) -> S
     )
 }
 
-fn cached_bounds(cache: &DiskCache, site: &str, time: &DateTime<Utc>, product: Product) -> Option<Bounds> {
+fn cached_bounds(
+    cache: &DiskCache,
+    site: &str,
+    time: &DateTime<Utc>,
+    product: Product,
+) -> Option<Bounds> {
     let key = frame_bounds_key(site, time, product);
     cache.meta(&key)?;
     serde_json::from_slice(&cache.read_body(&key).ok()?).ok()
 }
 
-fn store_bounds(cache: &DiskCache, site: &str, time: &DateTime<Utc>, product: Product, bounds: &Bounds) {
+fn store_bounds(
+    cache: &DiskCache,
+    site: &str,
+    time: &DateTime<Utc>,
+    product: Product,
+    bounds: &Bounds,
+) {
     let Ok(body) = serde_json::to_vec(bounds) else {
         return;
     };
@@ -277,10 +357,11 @@ async fn exact_bounds(
     let fetched = fetch_scan(fetcher, scan).await.ok()?;
     let site = scan.site.clone();
     let bytes = fetched.bytes;
-    let bounds = match tokio::task::spawn_blocking(move || frame_bounds(&bytes, &site, product)).await {
-        Ok(Ok(bounds)) => bounds,
-        _ => return None,
-    };
+    let bounds =
+        match tokio::task::spawn_blocking(move || frame_bounds(&bytes, &site, product)).await {
+            Ok(Ok(bounds)) => bounds,
+            _ => return None,
+        };
     store_bounds(frame_cache, &scan.site, &scan.time, product, &bounds);
     Some(bounds)
 }
@@ -295,10 +376,16 @@ struct FrameQuery {
     size: Option<u32>,
 }
 
+/// Render-palette generation stamped into frame/tile cache keys. Bump
+/// whenever `render::product_scale` changes: rendered PNGs are served
+/// immutable for a year, so an unversioned key would keep serving
+/// pre-palette-change pixels indefinitely.
+pub const RENDER_VERSION: &str = "nws1";
+
 /// Deterministic cache key for a rendered frame.
 pub fn frame_cache_key(site: &str, time: &DateTime<Utc>, product: Product, size: u32) -> String {
     format!(
-        "radard://frame?product={}&radar={site}&time={}&size={size}",
+        "radard://frame?product={}&radar={site}&time={}&size={size}&render={RENDER_VERSION}",
         product.as_str(),
         time.to_rfc3339()
     )
@@ -419,7 +506,13 @@ async fn frame_png(
     );
     // Warm the bounds cache so the next /api/frames listing is exact
     // without a decode of its own.
-    store_bounds(&state.frame_cache, &site, &frame.time, product, &frame.bounds);
+    store_bounds(
+        &state.frame_cache,
+        &site,
+        &frame.time,
+        product,
+        &frame.bounds,
+    );
     frame_response(frame.png, &etag, &frame.time)
 }
 
@@ -433,7 +526,7 @@ pub fn tile_cache_key(
     y: u32,
 ) -> String {
     format!(
-        "radard://tile?product={}&radar={site}&time={}&z={z}&x={x}&y={y}",
+        "radard://tile?product={}&radar={site}&time={}&z={z}&x={x}&y={y}&render={RENDER_VERSION}",
         product.as_str(),
         time.to_rfc3339()
     )
@@ -453,7 +546,11 @@ async fn tile_png(
     headers: axum::http::HeaderMap,
     Query(q): Query<TileQuery>,
     axum::extract::Path((product_raw, radar, z, x, tail)): axum::extract::Path<(
-        String, String, u32, u32, String,
+        String,
+        String,
+        u32,
+        u32,
+        String,
     )>,
 ) -> Response {
     // axum 0.8 has no `{y}.png` suffix params, so the last segment
@@ -529,15 +626,14 @@ async fn tile_png(
     };
     let site = site.clone();
     let bytes = fetched.bytes;
-    let tile = match tokio::task::spawn_blocking(move || {
-        render_tile(&bytes, &site, product, z, x, y)
-    })
-    .await
-    {
-        Ok(Ok(tile)) => tile,
-        Ok(Err(e)) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
-    };
+    let tile =
+        match tokio::task::spawn_blocking(move || render_tile(&bytes, &site, product, z, x, y))
+            .await
+        {
+            Ok(Ok(tile)) => tile,
+            Ok(Err(e)) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+            Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+        };
     debug_assert_eq!((tile.width, tile.height), (TILE_SIZE, TILE_SIZE));
     let _ = state.frame_cache.store(
         &key,
@@ -593,4 +689,21 @@ pub async fn serve(fetcher: Fetcher, frame_cache: DiskCache, bind: &str) -> anyh
         .await
         .context("serving HTTP")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn liveness_thresholds() {
+        let now = Utc::now();
+        let at = |mins: i64| now - chrono::Duration::minutes(mins);
+        assert_eq!(liveness_status(Some(now), now), "online");
+        assert_eq!(liveness_status(Some(at(15)), now), "online");
+        assert_eq!(liveness_status(Some(at(16)), now), "stale");
+        assert_eq!(liveness_status(Some(at(60)), now), "stale");
+        assert_eq!(liveness_status(Some(at(61)), now), "offline");
+        assert_eq!(liveness_status(None, now), "offline");
+    }
 }

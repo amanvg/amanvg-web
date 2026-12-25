@@ -1,8 +1,10 @@
-// Colorbars matching the backend's render scales exactly:
-// nexrad-render 1.0.0 `reflectivity_scale()` / `velocity_scale()`
-// (backend/src/render.rs uses `default_scale(Product::…)`). A value takes
-// the color of the highest level at or below it. If the backend ever
-// swaps in an NWS palette, regenerate these tables from the new scales.
+// Colorbars matching the backend's render scales exactly
+// (backend/src/render.rs `product_scale()`): reflectivity uses the
+// NWS palette in `NWS_REFLECTIVITY` (hex values copied verbatim, so the
+// legend matches the rendered bytes); velocity uses nexrad-render
+// `velocity_scale()`. A value takes the color of the highest level at
+// or below it. If the backend scale changes, regenerate these tables
+// from the new scale — do not edit one side alone.
 
 export type ProductId = 'reflectivity' | 'velocity'
 
@@ -34,22 +36,22 @@ export const PRODUCT_SCALES: Record<ProductId, ProductScale> = {
     min: 0,
     max: 80, // last level 75 + one 5 dBZ step
     levels: [
-      { value: 0, color: rgb(0, 0, 0) },
-      { value: 5, color: rgb(0, 1, 1) },
-      { value: 10, color: rgb(0.5294, 0.8078, 0.9216) },
-      { value: 15, color: rgb(0, 0, 1) },
-      { value: 20, color: rgb(0, 1, 0) },
-      { value: 25, color: rgb(0.1961, 0.8039, 0.1961) },
-      { value: 30, color: rgb(0.1333, 0.5451, 0.1333) },
-      { value: 35, color: rgb(0.9333, 0.9333, 0) },
-      { value: 40, color: rgb(0.9333, 0.8627, 0.5098) },
-      { value: 45, color: rgb(0.9333, 0.4627, 0.1294) },
-      { value: 50, color: rgb(1, 0.1882, 0.1882) },
-      { value: 55, color: rgb(0.6902, 0.1882, 0.3765) },
-      { value: 60, color: rgb(0.6902, 0.1882, 0.3765) },
-      { value: 65, color: rgb(0.7294, 0.3333, 0.8275) },
-      { value: 70, color: rgb(1, 0, 1) },
-      { value: 75, color: rgb(1, 1, 1) },
+      { value: 0, color: '#000000' },
+      { value: 5, color: '#00c8ff' },
+      { value: 10, color: '#0080ff' },
+      { value: 15, color: '#0000ff' },
+      { value: 20, color: '#00ff00' },
+      { value: 25, color: '#40ff40' },
+      { value: 30, color: '#00c800' },
+      { value: 35, color: '#ffff00' },
+      { value: 40, color: '#ffc040' },
+      { value: 45, color: '#ff8000' },
+      { value: 50, color: '#ff0000' },
+      { value: 55, color: '#ff0080' },
+      { value: 60, color: '#ff00ff' },
+      { value: 65, color: '#c000ff' },
+      { value: 70, color: '#ffffff' },
+      { value: 75, color: '#ffffff' },
     ],
   },
   velocity: {

@@ -14,14 +14,28 @@
 //! TTLs are per-data-source policy and live with the caller for now; a
 //! `ttls` policy table arrives with the source-specific chunks (NEXRAD / MRMS).
 
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
 use reqwest::header::{CONTENT_TYPE, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED};
 use reqwest::StatusCode;
+use tokio::sync::{Mutex, Notify};
 
 use crate::cache::{CacheHit, CacheMeta, DiskCache};
+
+/// One in-flight fetch, shared by concurrent callers for the same URL.
+/// The leader runs the real fetch and stores the outcome; waiters wait on
+/// `done` and then clone the stored result (a `Bytes` clone is a refcount
+/// bump). Errors are shared as a message so waiters fail identically
+/// instead of stampeding upstream with a second request.
+#[derive(Debug)]
+struct InFlight {
+    result: Mutex<Option<Arc<Result<Fetched, String>>>>,
+    done: Notify,
+}
 
 /// Descriptive User-Agent identifying this software (good-citizen rule 5).
 /// TODO: point at the real repo/contact URL once it exists.
@@ -56,10 +70,16 @@ pub struct Fetched {
 }
 
 /// Fetcher: an HTTP client + disk cache pair.
+///
+/// Clones share the same single-flight map, so concurrent `get()` calls
+/// for one URL coalesce into a single upstream request (e.g. many tiles
+/// of the same volume, or a frame and its bounds probe, all fetch the
+/// same ~4 MB volume at once).
 #[derive(Debug, Clone)]
 pub struct Fetcher {
     client: reqwest::Client,
     cache: DiskCache,
+    inflight: Arc<Mutex<HashMap<String, Arc<InFlight>>>>,
 }
 
 impl Fetcher {
@@ -71,12 +91,20 @@ impl Fetcher {
             .connect_timeout(Duration::from_secs(15))
             .build()
             .context("building HTTP client")?;
-        Ok(Self { client, cache })
+        Ok(Self {
+            client,
+            cache,
+            inflight: Arc::new(Mutex::new(HashMap::new())),
+        })
     }
 
     /// Build a fetcher around a caller-provided client (tests, tuning).
     pub fn with_client(client: reqwest::Client, cache: DiskCache) -> Self {
-        Self { client, cache }
+        Self {
+            client,
+            cache,
+            inflight: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     pub fn cache(&self) -> &DiskCache {
@@ -88,7 +116,44 @@ impl Fetcher {
     /// `max_age` is how old a cached copy may be before we revalidate.
     /// Pass `Duration::ZERO` to always revalidate (still a conditional GET —
     /// cheap when upstream answers 304).
+    ///
+    /// Concurrent calls for the same URL coalesce (single-flight): only
+    /// the first performs the fetch; the rest wait and share its result.
     pub async fn get(&self, url: &str, max_age: Duration) -> Result<Fetched> {
+        let mut guard = self.inflight.lock().await;
+        if let Some(existing) = guard.get(url) {
+            // Waiter: share the leader's outcome.
+            let existing = Arc::clone(existing);
+            drop(guard);
+            loop {
+                if let Some(result) = existing.result.lock().await.clone() {
+                    return result.as_ref().clone().map_err(anyhow::Error::msg);
+                }
+                existing.done.notified().await;
+            }
+        }
+        let flight = Arc::new(InFlight {
+            result: Mutex::new(None),
+            done: Notify::new(),
+        });
+        guard.insert(url.to_string(), Arc::clone(&flight));
+        drop(guard);
+
+        let result = self.get_inner(url, max_age).await;
+        let shared: Arc<Result<Fetched, String>> = match &result {
+            Ok(f) => Arc::new(Ok(f.clone())),
+            Err(e) => Arc::new(Err(e.to_string())),
+        };
+        *flight.result.lock().await = Some(shared);
+        // Remove before notifying so a new caller starts a fresh fetch
+        // (and revalidates) rather than joining a completed one.
+        self.inflight.lock().await.remove(url);
+        flight.done.notify_waiters();
+        result
+    }
+
+    /// The good-citizen fetch flow, without single-flight coalescing.
+    async fn get_inner(&self, url: &str, max_age: Duration) -> Result<Fetched> {
         // Rule 1: fresh entry → serve from disk, no request.
         let hit = self
             .cache

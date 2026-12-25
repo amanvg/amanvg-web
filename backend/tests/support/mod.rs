@@ -34,6 +34,8 @@ pub struct Reply {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// Delay before the response is written (for coalescing tests).
+    pub delay: std::time::Duration,
 }
 
 impl Reply {
@@ -42,7 +44,13 @@ impl Reply {
             status: 200,
             headers: vec![],
             body: body.to_vec(),
+            delay: std::time::Duration::ZERO,
         }
+    }
+
+    pub fn delayed(mut self, delay: std::time::Duration) -> Self {
+        self.delay = delay;
+        self
     }
 
     pub fn with(mut self, name: &str, value: &str) -> Self {
@@ -56,6 +64,7 @@ impl Reply {
             status: 304,
             headers: vec![],
             body: vec![],
+            delay: std::time::Duration::ZERO,
         }
     }
 }
@@ -122,6 +131,9 @@ fn handle_connection(
             // Queue exhausted: close without responding (simulates outage).
             return;
         };
+        if !reply.delay.is_zero() {
+            std::thread::sleep(reply.delay);
+        }
         if write_reply(&mut stream, &reply).is_err() {
             return;
         }

@@ -90,15 +90,18 @@ GET /api/frame.png?radar=KDDC&time=…Z      # georeferenced PNG (1024px)
 
 ### Known limits (deliberate)
 
-- **Reflectivity only, lowest tilt, `nexrad`'s default color scale.** A
-  hand-rolled NWS palette + colorbar arrives with the frontend chunk.
+- **Lowest tilt only; reflectivity uses the NWS palette**
+  (`render::NWS_REFLECTIVITY`), velocity the crate's diverging scale.
+  Frame/tile cache keys carry `render=nws1` so palette changes don't
+  serve stale immutable PNGs.
 - **`/api/frames` bounds are exact** (lowest-tilt extent from the
   sweep, cached in the frame cache); a nominal 230 km circle is only
   a fallback when a volume fails to decode.
 - **MRMS (Track B) deferred:** live MRMS data is GRIB2.gz, not GeoTIFF, and
   the NOAA ImageServer rejects export requests — decoding GRIB2 is a spike,
   not a one-shot. See `../docs/data-tracks.md`.
-- No single-flight / request coalescing; no size caps or eviction beyond
+- Single-flight coalescing in `Fetcher::get` (concurrent same-URL
+  fetches share one upstream request). No size caps or eviction beyond
   manual `prune()` / `clear`.
 
 ## Frontend (shipped 2026-12-25)
