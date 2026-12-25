@@ -1,0 +1,380 @@
+//! HTTP service: the axum skeleton from `docs/api-contract.md`.
+//!
+//! Endpoints (reflectivity only, per `docs/mvp-scope.md`):
+//!
+//! * `GET /api/radars` — site registry (all sites, or the nearest one when
+//!   `?lat=`/`?lon=` are given).
+//! * `GET /api/frames?product=reflectivity&radar=KDDC&limit=6` — the most
+//!   recent volumes for a site, newest first, with frame URLs.
+//! * `GET /api/frame.png?product=reflectivity&radar=KDDC&time=…` — a
+//!   georeferenced PNG for one volume. Frames are immutable by time, so
+//!   rendered PNGs are cached on disk and served with ETag / Last-Modified
+//!   conditional-request support.
+//!
+//! Frame bounds in `/api/frames` are the site's nominal 230 km coverage
+//! extent (a stable value computed from the registry, no volume decode
+//! needed); the exact per-sweep extent is computed when rendering.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::Context;
+use axum::{
+    extract::{Query, State},
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
+    routing::get,
+    Json, Router,
+};
+use chrono::{DateTime, TimeZone, Utc};
+use nexrad::model::geo::RadarCoordinateSystem;
+use serde::{Deserialize, Serialize};
+
+use crate::cache::DiskCache;
+use crate::fetch::Fetcher;
+use crate::render::{render_reflectivity, Bounds};
+use crate::sources::{fetch_scan, list_scans, validate_site, ScanRef};
+
+/// Shared service state.
+#[derive(Clone)]
+pub struct AppState {
+    pub fetcher: Fetcher,
+    /// Disk cache for rendered PNGs, keyed by a synthetic `radard://frame`
+    /// URL string (see [`frame_cache_key`]). Kept separate from the raw-data
+    /// cache so frame eviction never touches upstream bodies.
+    pub frame_cache: DiskCache,
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/api/radars", get(list_radars))
+        .route("/api/frames", get(list_frames))
+        .route("/api/frame.png", get(frame_png))
+        .with_state(Arc::new(state))
+}
+
+async fn healthz() -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "status": "ok" }))
+}
+
+// --- /api/radars -----------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+struct RadarsQuery {
+    lat: Option<f64>,
+    lon: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+struct RadarDto {
+    id: String,
+    /// "Dulles, VA" style display name.
+    name: String,
+    lat: f64,
+    lon: f64,
+    /// Honest placeholder: we do not probe every site's liveness.
+    status: &'static str,
+}
+
+fn radar_dto(entry: &nexrad::model::meta::registry::SiteEntry) -> RadarDto {
+    RadarDto {
+        id: entry.id.to_string(),
+        name: match entry.state {
+            Some(state) => format!("{}, {state}", entry.city),
+            None => entry.city.to_string(),
+        },
+        lat: entry.latitude,
+        lon: entry.longitude,
+        status: "unknown",
+    }
+}
+
+async fn list_radars(Query(q): Query<RadarsQuery>) -> Response {
+    match (q.lat, q.lon) {
+        (Some(lat), Some(lon)) => {
+            if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+                return api_error(StatusCode::BAD_REQUEST, "lat/lon out of range");
+            }
+            match nexrad::model::meta::registry::nearest_site(lat, lon) {
+                Some(entry) => Json(serde_json::json!([radar_dto(entry)])).into_response(),
+                None => api_error(StatusCode::NOT_FOUND, "no radar sites available"),
+            }
+        }
+        (None, None) => {
+            let mut radars: Vec<RadarDto> = nexrad::model::meta::registry::sites()
+                .iter()
+                .map(radar_dto)
+                .collect();
+            radars.sort_by(|a, b| a.id.cmp(&b.id));
+            Json(serde_json::json!(radars)).into_response()
+        }
+        _ => api_error(
+            StatusCode::BAD_REQUEST,
+            "lat and lon must be given together",
+        ),
+    }
+}
+
+// --- /api/frames -----------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+struct FramesQuery {
+    product: Option<String>,
+    radar: Option<String>,
+    limit: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+struct FrameDto {
+    time: String,
+    url: String,
+    bounds: Bounds,
+    product: &'static str,
+    radar: String,
+}
+
+/// Nominal coverage extent (230 km, the common maximum range) for a site.
+/// Used only for listing metadata; rendered frames carry their exact extent.
+fn nominal_bounds(site_id: &str) -> Option<Bounds> {
+    let entry = nexrad::model::meta::registry::site_by_id(site_id)?;
+    let site = entry.to_site().ok()?;
+    let extent = RadarCoordinateSystem::new(&site).sweep_extent(230.0);
+    Some(Bounds::from(extent))
+}
+
+async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQuery>) -> Response {
+    let product = q.product.as_deref().unwrap_or("reflectivity");
+    if product != "reflectivity" {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "only product=reflectivity is supported",
+        );
+    }
+    let Some(radar) = q.radar.as_deref() else {
+        return api_error(StatusCode::BAD_REQUEST, "radar query parameter is required");
+    };
+    let site = match validate_site(radar) {
+        Ok(s) => s,
+        Err(e) => return api_error(StatusCode::BAD_REQUEST, &e.to_string()),
+    };
+    let limit = q.limit.unwrap_or(6).clamp(1, 24);
+
+    let today = Utc::now().date_naive();
+    let mut scans = match list_scans(&state.fetcher, &site, today).await {
+        Ok(s) => s,
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    };
+    if scans.is_empty() {
+        if let Some(yesterday) = today.pred_opt() {
+            scans = match list_scans(&state.fetcher, &site, yesterday).await {
+                Ok(s) => s,
+                Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+            };
+        }
+    }
+    let Some(bounds) = nominal_bounds(&site) else {
+        return api_error(StatusCode::NOT_FOUND, "unknown radar site");
+    };
+
+    let frames: Vec<FrameDto> = scans
+        .into_iter()
+        .rev()
+        .take(limit as usize)
+        .map(|scan: ScanRef| {
+            // `Z` form, not `+00:00`: a raw `+` in a query string decodes
+            // as a space, which would break the frame.png time parse.
+            let time = scan.time.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            FrameDto {
+                time: time.clone(),
+                url: format!(
+                    "/api/frame.png?product=reflectivity&radar={}&time={time}",
+                    scan.site
+                ),
+                bounds,
+                product: "reflectivity",
+                radar: scan.site,
+            }
+        })
+        .collect();
+    Json(serde_json::json!(frames)).into_response()
+}
+
+// --- /api/frame.png --------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+struct FrameQuery {
+    product: Option<String>,
+    radar: Option<String>,
+    time: Option<String>,
+    size: Option<u32>,
+}
+
+/// Deterministic cache key for a rendered frame.
+pub fn frame_cache_key(site: &str, time: &DateTime<Utc>, size: u32) -> String {
+    format!(
+        "radard://frame?product=reflectivity&radar={site}&time={}&size={size}",
+        time.to_rfc3339()
+    )
+}
+
+fn frame_etag(key: &str) -> String {
+    format!("\"{}\"", &DiskCache::key(key)[..16])
+}
+
+fn http_date(time: &DateTime<Utc>) -> String {
+    time.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
+}
+
+fn parse_time(s: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(s)
+        .ok()
+        .map(|dt| dt.with_timezone(&Utc))
+        .or_else(|| {
+            // Accept "2026-12-25T00:03:21Z" and the bucket's filename form
+            // "20261225_000321" as conveniences.
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%SZ")
+                .ok()
+                .map(|ndt| Utc.from_utc_datetime(&ndt))
+                .or_else(|| {
+                    chrono::NaiveDateTime::parse_from_str(s, "%Y%m%d_%H%M%S")
+                        .ok()
+                        .map(|ndt| Utc.from_utc_datetime(&ndt))
+                })
+        })
+}
+
+async fn frame_png(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Query(q): Query<FrameQuery>,
+) -> Response {
+    let product = q.product.as_deref().unwrap_or("reflectivity");
+    if product != "reflectivity" {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "only product=reflectivity is supported",
+        );
+    }
+    let Some(radar) = q.radar.as_deref() else {
+        return api_error(StatusCode::BAD_REQUEST, "radar query parameter is required");
+    };
+    let Some(time_raw) = q.time.as_deref() else {
+        return api_error(StatusCode::BAD_REQUEST, "time query parameter is required");
+    };
+    let Some(time) = parse_time(time_raw) else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "time must be RFC 3339, e.g. 2026-12-25T00:03:21Z",
+        );
+    };
+    let site = match validate_site(radar) {
+        Ok(s) => s,
+        Err(e) => return api_error(StatusCode::BAD_REQUEST, &e.to_string()),
+    };
+    let size = q.size.unwrap_or(1024).clamp(256, 2048);
+
+    let key = frame_cache_key(&site, &time, size);
+    let etag = frame_etag(&key);
+
+    // Conditional requests: answer 304 without touching the cache or disk.
+    if let Some(if_none_match) = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+    {
+        if if_none_match.trim() == etag || if_none_match.contains(&etag) {
+            return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+        }
+    }
+    if let Some(if_modified_since) = headers
+        .get(header::IF_MODIFIED_SINCE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| DateTime::parse_from_str(v, "%a, %d %b %Y %H:%M:%S GMT").ok())
+        .map(|dt| dt.with_timezone(&Utc))
+    {
+        if if_modified_since >= time {
+            return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+        }
+    }
+
+    // Serve a previously rendered frame if we have one.
+    if let Some(meta) = state.frame_cache.meta(&key) {
+        if let Ok(png) = state.frame_cache.read_body(&key) {
+            let _ = meta;
+            return frame_response(png, &etag, &time);
+        }
+    }
+
+    // Render: find the exact volume for this time, fetch through the cache,
+    // decode, render, store.
+    let scans = match list_scans(&state.fetcher, &site, time.date_naive()).await {
+        Ok(s) => s,
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    };
+    let Some(scan) = scans.into_iter().find(|s| s.time == time) else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            &format!("no {site} volume at {time}"),
+        );
+    };
+    let fetched = match fetch_scan(&state.fetcher, &scan).await {
+        Ok(f) => f,
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    };
+    let frame = match render_reflectivity(&fetched.bytes, &site, size) {
+        Ok(f) => f,
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    };
+    let _ = state.frame_cache.store(
+        &key,
+        &frame.png,
+        Some(&etag),
+        Some(&http_date(&frame.time)),
+        Some("image/png"),
+    );
+    frame_response(frame.png, &etag, &frame.time)
+}
+
+fn frame_response(png: Vec<u8>, etag: &str, time: &DateTime<Utc>) -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/png".to_string()),
+            (header::ETAG, etag.to_string()),
+            (header::LAST_MODIFIED, http_date(time)),
+            (
+                header::CACHE_CONTROL,
+                "public, max-age=31536000, immutable".to_string(),
+            ),
+        ],
+        png,
+    )
+        .into_response()
+}
+
+fn api_error(status: StatusCode, message: &str) -> Response {
+    let mut map = HashMap::new();
+    map.insert("error".to_string(), message.to_string());
+    (status, Json(serde_json::json!(map))).into_response()
+}
+
+/// Build the router with a [`Fetcher`] and a frame cache rooted beside the
+/// raw-data cache.
+pub fn app(fetcher: Fetcher, frame_cache: DiskCache) -> Router {
+    router(AppState {
+        fetcher,
+        frame_cache,
+    })
+}
+
+/// Serve `router` on `bind` until killed. Used by the `radard serve` CLI.
+pub async fn serve(fetcher: Fetcher, frame_cache: DiskCache, bind: &str) -> anyhow::Result<()> {
+    let listener = tokio::net::TcpListener::bind(bind)
+        .await
+        .with_context(|| format!("binding {bind}"))?;
+    println!("radard listening on {}", listener.local_addr()?);
+    axum::serve(listener, app(fetcher, frame_cache))
+        .await
+        .context("serving HTTP")?;
+    Ok(())
+}

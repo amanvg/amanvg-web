@@ -1,14 +1,18 @@
-# API contract (draft — evolves)
+# API contract (implemented 2026-12-25 for reflectivity; evolves)
 
 ```
 GET /api/radars
-  -> [{ id: "KDDC", name, lat, lon, status }]
+  -> [{ id: "KDDC", name: "Dodge City, KS", lat, lon, status }]
+  ?lat=&lon= -> only the nearest site
 
 GET /api/frames?product=reflectivity&radar=KDDC&limit=6
   -> [{ time: "2026-12-25T04:53:00Z", url: "/api/frame.png?...", bounds: {...}, product, radar }]
+  (newest first; bounds are the nominal 230 km coverage circle)
 
-GET /api/frame.png?product=reflectivity&radar=KDDC&time=...
-  -> image/png (georeferenced by construction; extent in metadata)
+GET /api/frame.png?product=reflectivity&radar=KDDC&time=2026-12-25T04:53:00Z
+  -> image/png, georeferenced by construction; 1024x1024 by default
+     (?size=256..2048). Immutable: ETag / Last-Modified, 304 on
+     conditional requests; rendered PNGs are disk-cached.
 
 # later: GET /tiles/{product}/{z}/{x}/{y}.png  (slippy tiles for infinite zoom)
 ```

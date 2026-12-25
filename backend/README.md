@@ -1,12 +1,14 @@
 # radard — backend
 
-Rust backend for the radar app (see `../docs/architecture.md`).
+Rust backend for the radar app (see `../docs/architecture.md`). It serves
+lowest-tilt NEXRAD Level II reflectivity as georeferenced PNGs, fetched
+through a good-citizen disk cache.
 
-## This chunk: fetch + disk-cache ("good-citizen caching")
+## How it works
 
-Raw source data (NEXRAD Level II volumes, MRMS GeoTIFFs, bucket listings) is
-fetched through a content-addressed disk cache that behaves well toward
-public NOAA/Unidata infrastructure:
+Raw source data (bucket listings, Level II volumes) is fetched through a
+content-addressed disk cache that behaves well toward public NOAA/Unidata
+infrastructure:
 
 1. **Fresh cache → no request.** Entries younger than the caller's TTL are
    served from disk; upstream is never touched.
@@ -17,6 +19,15 @@ public NOAA/Unidata infrastructure:
    don't trigger retry hammering. Error responses are never cached.
 5. **Identify ourselves.** Descriptive `User-Agent` on every request.
 
+Per-source TTLs live with the adapters: listings 300 s, volume objects
+30 days (immutable once published — the timestamp is in the filename).
+
+Decoding/rendering uses the [`nexrad`](https://docs.rs/nexrad) crate, but
+*fetching* is ours: `nexrad::load()` is fed cached bytes from the
+`Fetcher`, never `nexrad`'s own downloader. Rendered PNGs are cached in a
+separate `frames/` cache and served immutable, with ETag / Last-Modified
+conditional-request support.
+
 ### Layout
 
 ```
@@ -26,9 +37,15 @@ backend/
     cache.rs      DiskCache: sha256-keyed objects + JSON metadata sidecars,
                   atomic writes (tmp + rename), freshness lookup, prune()
     fetch.rs      Fetcher: the good-citizen flow above (Source provenance)
-    main.rs       CLI: radard fetch|info|clear (manual testing / pre-warming)
+    sources.rs    Level II adapter: S3 ListBucket parsing, ScanRef,
+                  latest-scan lookup, per-source TTLs
+    render.rs     nexrad decode → lowest-tilt reflectivity → georeferenced PNG
+    api.rs        axum service: /api/radars, /api/frames, /api/frame.png
+    main.rs       CLI: fetch|info|clear|scans|render|serve
   tests/
-    fetch_cache.rs   integration tests (hand-rolled HTTP server, no deps)
+    fetch_cache.rs   good-citizen cache integration tests (hand-rolled server)
+    api.rs           offline API tests (registry, validation, conditional 304s)
+    live_nexrad.rs   ignored live end-to-end tests (bucket → render → HTTP)
     support/mod.rs   tiny HTTP/1.1 test server + TempDir helper
 ```
 
@@ -39,34 +56,52 @@ Windows `%LOCALAPPDATA%\radard\cache`).
 ### Usage
 
 ```sh
-cargo test                                   # unit + integration tests
+cargo test                                   # unit + offline integration tests
+cargo test --test live_nexrad -- --ignored   # live bucket → render → HTTP tests
+
+cargo run -- serve --bind 127.0.0.1:8080     # HTTP service
+cargo run -- scans KDDC                      # list today's volumes
+cargo run -- render KDDC --out kddc.png      # latest volume → PNG
+cargo run -- render KDDC --time 2026-12-25T00:03:21Z --out kddc.png
 cargo run -- fetch <URL>                     # fetch through the cache (TTL 300s)
-cargo run -- fetch <URL> --force             # revalidate (conditional GET)
-cargo run -- fetch <URL> --save-as out.bin   # also write the body to a file
 cargo run -- info <URL>                      # show cached metadata JSON
 cargo run -- clear --yes                     # wipe the cache
 ```
 
+API (see `../docs/api-contract.md`):
+
+```
+GET /api/radars                            # all sites; ?lat=&lon= → nearest
+GET /api/frames?radar=KDDC&limit=6         # recent volumes, newest first
+GET /api/frame.png?radar=KDDC&time=…Z      # georeferenced PNG (1024px)
+```
+
 ### Verified live (2026-12-25)
 
-Against real Unidata S3 (`unidata-nexrad-level3.s3.amazonaws.com`):
-first fetch → `network`, ETag/Last-Modified stored; forced re-fetch →
-**304 with zero bytes transferred**; consecutive fetches within TTL →
-zero requests. (ListBucket responses carry no validators, so those always
-re-fetch — object GETs do 304 correctly.)
+* `unidata-nexrad-level2` (anonymous): ListBucket + object GET both work
+  (~4 MB volumes). The `noaa-nexrad-level2` bucket denies listing, and
+  `unidata-nexrad-level3` only carries 2020 sample files — neither is used.
+* `cargo run -- render KDDC` produced a real lowest-tilt (0.53°) reflectivity
+  PNG for Dodge City with correct bounds; second fetch of the same volume
+  came from cache (`CacheFresh`).
+* HTTP smoke: `/api/frames` → `/api/frame.png` returned a 1024×1024 PNG
+  with ETag/Last-Modified; a conditional re-request returned **304**.
 
-### Known limits (deliberate, for this chunk)
+### Known limits (deliberate)
 
-- No single-flight / request coalescing: concurrent fetches of the same URL
-  may each hit the network. Fine at our scale; add a per-key lock if it matters.
-- No size caps or eviction policy beyond manual `prune()` / `clear`.
-- Per-source TTL policy (NEXRAD ~5–10 min, MRMS ~5 min) not yet encoded —
-  arrives with the source-specific chunks.
+- **Reflectivity only, lowest tilt, `nexrad`'s default color scale.** A
+  hand-rolled NWS palette + colorbar arrives with the frontend chunk.
+- **`/api/frames` bounds are nominal** (230 km coverage circle from the
+  registry). Rendered frames compute their exact extent from the sweep.
+- **MRMS (Track B) deferred:** live MRMS data is GRIB2.gz, not GeoTIFF, and
+  the NOAA ImageServer rejects export requests — decoding GRIB2 is a spike,
+  not a one-shot. See `../docs/data-tracks.md`.
+- No single-flight / request coalescing; no size caps or eviction beyond
+  manual `prune()` / `clear`.
 
-## Next chunks (in order of the walking-skeleton plan)
+## Next: the frontend
 
-1. Source adapters: MRMS GeoTIFF fetch (Track B) and/or Unidata Level II
-   (Track A) with per-source TTLs, writing into this cache.
-2. axum service skeleton: `GET /api/radars`, `GET /api/frames`,
-   `GET /api/frame.png` per `../docs/api-contract.md`, serving cached data.
-3. Decode + colorize + render → first real reflectivity PNG on a map.
+MapLibre + OSM overlay for `/api/frame.png` (bounds from `/api/frames`),
+NWS colorbar legend, time loop over `/api/frames`, radar picker via
+`/api/radars?lat=&lon=`. Then, in vertical slices: velocity, composite,
+slippy tiles, MRMS spike.
