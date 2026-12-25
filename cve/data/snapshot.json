@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-25T13:43:33Z",
+ "generatedAt": "2026-12-25T22:52:30Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.23",
  "kevCount": 1867,
@@ -1822,24 +1822,6 @@
    "impact": "total",
    "cweId": "CWE-78",
    "cwe": "Improper Neutralization of Special Elements used in an OS Command"
-  },
-  {
-   "id": "CVE-2026-136823",
-   "vendor": "D-Link",
-   "product": "R32",
-   "name": "D-Link R32 flupl self Endpoint httpd os command injection",
-   "published": "2026-11-25",
-   "kev": null,
-   "epss": 0.035,
-   "percentile": 0.9,
-   "cvss": 10.0,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-78",
-   "cwe": "OS Command Injection"
   },
   {
    "id": "CVE-2026-137330",
