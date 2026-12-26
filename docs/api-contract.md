@@ -15,7 +15,9 @@ GET /api/frames?product=reflectivity&radar=KDDC&hours=24
   (newest first; bounds are the exact extent of each volume's lowest tilt
    for the requested product — velocity's max range is often shorter —
    when already cached, else a nominal 230 km extent, with exact bounds
-   warmed in the background for the next listing.)
+   warmed in the background for the next listing. With `preview=true`,
+   pre-decode up to four scans between the first five browser requests
+   instead; the preview responses supply the exact extents.)
    `?hours=1..72` selects a trailing window ending now, collected across
    every UTC date it spans; `?limit=` (default 400 with `hours`, 6
    without) caps the count. Without `hours`, today only, yesterday if
@@ -24,17 +26,21 @@ GET /api/frames?product=reflectivity&radar=KDDC&hours=24
 GET /api/warm?product=reflectivity&radar=KDDC&hours=24&size=512
   -> { status: "warming" | "already_warming", total }
   Background-pre-renders the whole-frame PNG (size clamped to
-  256..=1024, default 512 = the frontend placeholder size) for the
+  256..=1024, default 512) for the
   newest `?limit=` (default 400, clamped 1..=400) scans in the
   trailing window into the frame cache; returns immediately. A
   repeated call for a window already warming is a no-op. Tiles are
-  not warmed here (the frontend preloads the viewport tiles itself).
-  The frontend warms with `limit=40`, matching its loop cap.
+  not warmed here. The player requests projected previews directly,
+  not this geographic-image warmer.
 
 GET /api/frame.png?product=reflectivity&radar=KDDC&time=2026-12-25T04:53:00Z
   -> image/png, georeferenced by construction; 1024x1024 by default
      (?size=256..2048). Immutable: ETag / Last-Modified, 304 on
      conditional requests; rendered PNGs are disk-cached.
+     The default projection is geographic (linear latitude). Pass
+     `projection=mercator` for Web Mercator image rows and a JSON
+     X-Radar-Bounds header {west,south,east,north} in degrees. Projected
+     and geographic images use separate cache keys and ETags.
 
 GET /tiles/{product}/{radar}/{z}/{x}/{y}.png?time=2026-12-25T04:53:00Z
   -> image/png, 256x256 slippy tile rendered natively from the volume's

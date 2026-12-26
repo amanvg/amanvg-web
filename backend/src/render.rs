@@ -140,17 +140,16 @@ fn lowest_field<'a>(
     // back to sweep order (first sweep is the lowest cut in practice).
     let mut best: Option<(&nexrad::model::data::Sweep, nexrad::model::data::SweepField)> = None;
     for sweep in scan.sweeps() {
-        let Some(field) = sweep.field(product) else {
-            continue;
-        };
-        let key = sweep
-            .elevation_angle_degrees()
-            .unwrap_or(f32::MAX)
-            .total_cmp(&best.as_ref().map_or(f32::MIN, |(s, _)| {
-                s.elevation_angle_degrees().unwrap_or(f32::MAX)
-            }));
-        // Keep the strictly-lower elevation; first seen wins ties.
-        if best.is_none() || key == std::cmp::Ordering::Less {
+        // Building a field copies every gate. Skip higher tilts and ties
+        // before doing that work for every preview and every detail tile.
+        if let Some((selected, _)) = &best {
+            let angle = sweep.elevation_angle_degrees().unwrap_or(f32::MAX);
+            let current = selected.elevation_angle_degrees().unwrap_or(f32::MAX);
+            if !angle.total_cmp(&current).is_lt() {
+                continue;
+            }
+        }
+        if let Some(field) = sweep.field(product) {
             best = Some((sweep, field));
         }
     }
@@ -222,6 +221,39 @@ pub fn render_frame_from_scan(
     product: Product,
     size: u32,
 ) -> Result<Frame> {
+    render_projected_frame(scan, site, product, size, FrameProjection::Geographic)
+}
+
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum FrameProjection {
+    #[default]
+    Geographic,
+    Mercator,
+}
+
+// MapLibre interpolates image rows in projected space. A linear latitude
+// image would shift echoes when switching between the preview and tiles.
+fn mercator_rows(north: f64, south: f64, size: usize) -> Vec<usize> {
+    let top = north.to_radians().tan().asinh();
+    let bottom = south.to_radians().tan().asinh();
+    (0..size)
+        .map(|row| {
+            let y = top + (bottom - top) * (row as f64 + 0.5) / size as f64;
+            let lat = y.sinh().atan().to_degrees();
+            let src = (north - lat) / (north - south) * size as f64;
+            (src as usize).min(size - 1)
+        })
+        .collect()
+}
+
+pub(crate) fn render_projected_frame(
+    scan: &nexrad::model::data::Scan,
+    site: &str,
+    product: Product,
+    size: u32,
+    projection: FrameProjection,
+) -> Result<Frame> {
     if size == 0 {
         return Err(anyhow!("render size must be > 0"));
     }
@@ -232,11 +264,28 @@ pub fn render_frame_from_scan(
         .context("rendering sweep")?;
 
     let mut png = Vec::new();
-    result.write_png(&mut png).context("encoding PNG")?;
+    let bounds = Bounds::from(lowest.extent);
+    if projection == FrameProjection::Mercator {
+        // Copy whole rows so the palette and transparency stay intact.
+        let stride = size as usize * 4;
+        let mut rows = Vec::with_capacity(result.pixels().len());
+        for y in mercator_rows(bounds.north, bounds.south, size as usize) {
+            rows.extend_from_slice(&result.pixels()[y * stride..(y + 1) * stride]);
+        }
+        let mut encoder = png::Encoder::new(&mut png, size, size);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(&rows)?;
+        writer.finish()?;
+    } else {
+        result.write_png(&mut png).context("encoding PNG")?;
+    }
     Ok(Frame {
         png,
         time: lowest.time,
-        bounds: Bounds::from(lowest.extent),
+        bounds,
         elevation_degrees: lowest.sweep.elevation_angle_degrees(),
         width: result.width(),
         height: result.height(),
@@ -310,7 +359,7 @@ pub fn tile_extent(z: u32, x: u32, y: u32) -> Option<GeoExtent> {
     })
 }
 
-fn transparent_tile_png() -> Vec<u8> {
+pub(crate) fn transparent_tile_png() -> Vec<u8> {
     let mut png = Vec::new();
     let mut encoder = png::Encoder::new(&mut png, TILE_SIZE, TILE_SIZE);
     encoder.set_color(png::ColorType::Rgba);
@@ -395,6 +444,16 @@ pub fn render_tile_from_scan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_preview_places_rows_at_mercator_latitudes() {
+        // Halfway between 60°N and 30°N in Web Mercator is 47.06°N,
+        // not 45°N. The source is sampled uniformly in latitude.
+        let rows = mercator_rows(60.0, 30.0, 101);
+        assert_eq!((rows[0], rows[50], rows[100]), (0, 43, 100));
+        assert!(rows.windows(2).all(|w| w[0] <= w[1]));
+        assert_eq!(mercator_rows(-30.0, -60.0, 101)[50], 57);
+    }
 
     #[test]
     fn reflectivity_scale_matches_table() {

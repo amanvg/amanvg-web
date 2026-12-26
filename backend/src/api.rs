@@ -39,7 +39,10 @@ use crate::cache::DiskCache;
 use crate::fetch::Fetcher;
 use nexrad::model::data::Product;
 
-use crate::render::{load_scan, render_frame_from_scan, render_tile_from_scan, Bounds, TILE_SIZE};
+use crate::render::{
+    load_scan, render_frame_from_scan, render_projected_frame, render_tile_from_scan, Bounds,
+    FrameProjection, TILE_SIZE,
+};
 use crate::sources::{fetch_scan, latest_scan, list_scans, validate_site, ScanRef};
 
 /// Shared service state.
@@ -151,32 +154,27 @@ impl DecodeCache {
     ) -> anyhow::Result<Arc<nexrad::model::data::Scan>> {
         let inner = &*self.inner;
         let key = format!("{}|{}", scan.site, scan.time.to_rfc3339());
-        {
-            let guard = inner.inflight.lock().await;
-            if let Some(existing) = guard.get(&key) {
-                let existing = Arc::clone(existing);
-                drop(guard);
-                return Self::await_flight(&existing).await;
+        let mut guard = inner.inflight.lock().await;
+        if let Some(existing) = guard.get(&key) {
+            let existing = Arc::clone(existing);
+            drop(guard);
+            return Self::await_flight(&existing).await;
+        }
+        let hit = inner.entries.lock().await.get(&key).cloned();
+        if let Some(hit) = hit {
+            let mut order = inner.order.lock().await;
+            if let Some(pos) = order.iter().position(|k| k == &key) {
+                order.remove(pos);
             }
-            let hit = inner.entries.lock().await.get(&key).cloned();
-            if let Some(hit) = hit {
-                let mut order = inner.order.lock().await;
-                if let Some(pos) = order.iter().position(|k| k == &key) {
-                    order.remove(pos);
-                }
-                order.push_back(key);
-                return Ok(hit);
-            }
+            order.push_back(key);
+            return Ok(hit);
         }
         let flight = Arc::new(DecodeInFlight {
             result: tokio::sync::Mutex::new(None),
             done: tokio::sync::Notify::new(),
         });
-        inner
-            .inflight
-            .lock()
-            .await
-            .insert(key.clone(), Arc::clone(&flight));
+        guard.insert(key.clone(), Arc::clone(&flight));
+        drop(guard);
         // Detached leader, as in `Fetcher::get`: if this tile request is
         // cancelled mid-decode, an inline leader would leave the flight
         // orphaned and every later tile for the volume would hang.
@@ -226,10 +224,12 @@ impl DecodeCache {
         flight: &DecodeInFlight,
     ) -> anyhow::Result<Arc<nexrad::model::data::Scan>> {
         loop {
+            // Subscribe before checking: notify_waiters does not store a permit.
+            let done = flight.done.notified();
             if let Some(result) = flight.result.lock().await.clone() {
                 return result.as_ref().clone().map_err(anyhow::Error::msg);
             }
-            flight.done.notified().await;
+            done.await;
         }
     }
 }
@@ -261,11 +261,11 @@ struct RenderFlightsInner {
     semaphore: Arc<tokio::sync::Semaphore>,
 }
 
-type RenderOutcome = Arc<Result<Vec<u8>, (StatusCode, String)>>;
+type RenderResult = Result<(Vec<u8>, Option<Bounds>), (StatusCode, String)>;
 
 #[derive(Debug)]
 struct RenderFlight {
-    result: tokio::sync::Mutex<Option<RenderOutcome>>,
+    result: tokio::sync::Mutex<Option<Arc<RenderResult>>>,
     done: tokio::sync::Notify,
 }
 
@@ -314,30 +314,34 @@ impl RenderFlights {
         key: String,
         produce: RenderFuture,
     ) -> Result<Vec<u8>, (StatusCode, String)> {
+        self.coalesced_with_bounds(key, async move { Ok((produce.await?, None)) })
+            .await
+            .map(|(png, _)| png)
+    }
+
+    async fn coalesced_with_bounds(
+        &self,
+        key: String,
+        produce: impl Future<Output = RenderResult> + Send + 'static,
+    ) -> RenderResult {
         let inner = &*self.inner;
-        {
-            let guard = inner.inflight.lock().await;
-            if let Some(existing) = guard.get(&key) {
-                let existing = Arc::clone(existing);
-                drop(guard);
-                return Self::await_flight(&existing).await;
-            }
+        let mut guard = inner.inflight.lock().await;
+        if let Some(existing) = guard.get(&key) {
+            let existing = Arc::clone(existing);
+            drop(guard);
+            return Self::await_flight(&existing).await;
         }
         let flight = Arc::new(RenderFlight {
             result: tokio::sync::Mutex::new(None),
             done: tokio::sync::Notify::new(),
         });
-        inner
-            .inflight
-            .lock()
-            .await
-            .insert(key.clone(), Arc::clone(&flight));
+        guard.insert(key.clone(), Arc::clone(&flight));
+        drop(guard);
         let leader_inner = Arc::clone(&self.inner);
         let leader_key = key.clone();
         let leader_flight = Arc::clone(&flight);
         tokio::spawn(async move {
-            let result = produce.await;
-            let shared: RenderOutcome = Arc::new(result);
+            let shared = Arc::new(produce.await);
             *leader_flight.result.lock().await = Some(shared);
             leader_inner.inflight.lock().await.remove(&leader_key);
             leader_flight.done.notify_waiters();
@@ -345,12 +349,14 @@ impl RenderFlights {
         Self::await_flight(&flight).await
     }
 
-    async fn await_flight(flight: &RenderFlight) -> Result<Vec<u8>, (StatusCode, String)> {
+    async fn await_flight(flight: &RenderFlight) -> RenderResult {
         loop {
+            // Subscribe before checking: notify_waiters does not store a permit.
+            let done = flight.done.notified();
             if let Some(result) = flight.result.lock().await.clone() {
                 return result.as_ref().clone();
             }
-            flight.done.notified().await;
+            done.await;
         }
     }
 }
@@ -502,6 +508,9 @@ async fn list_radars(State(state): State<Arc<AppState>>, Query(q): Query<RadarsQ
 
 #[derive(Debug, Deserialize)]
 struct FramesQuery {
+    /// Preview clients already fetch both ends, the middle and the quarters.
+    #[serde(default)]
+    preview: bool,
     product: Option<String>,
     radar: Option<String>,
     limit: Option<u32>,
@@ -625,37 +634,37 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
             }
         }
     }
-    // Only the newest few uncached scans: `window_scans` returns
-    // newest first, and playback starts at the latest frame, so
-    // warming the whole 24 h window (~250 decodes) only stole CPU
-    // from foreground tile renders and left bounds for older frames
-    // unwarmed by the time playback reached them anyway.
-    let uncached: Vec<_> = uncached.into_iter().take(MAX_WARM_SCANS).collect();
-    if !uncached.is_empty() {
-        let fetcher = state.fetcher.clone();
-        let frame_cache = state.frame_cache.clone();
-        let decoded = state.decoded.clone();
-        tokio::spawn(async move {
-            // Background only: 1 at a time, sharing the tile path's
-            // decode cache. Bounds are a nicety (nominal extents
-            // are close enough for the placeholder), so they get
-            // the smallest background budget on a station switch.
-            let semaphore = Arc::new(tokio::sync::Semaphore::new(1));
-            let mut handles = Vec::with_capacity(uncached.len());
-            for scan in uncached {
-                let fetcher = fetcher.clone();
-                let frame_cache = frame_cache.clone();
-                let decoded = decoded.clone();
-                let semaphore = Arc::clone(&semaphore);
-                handles.push(tokio::spawn(async move {
-                    let _permit = semaphore.acquire_owned().await.ok();
-                    // Re-checks the cache, so duplicates from overlapping
-                    // listings short-circuit instead of re-decoding.
-                    let _ = exact_bounds(&fetcher, &decoded, &frame_cache, &scan, product).await;
-                }));
+    if q.preview {
+        // Start the next four decodes while the browser fetches its first
+        // five. Skip busy slots instead of queuing work for old stations.
+        static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+        for index in preview_warm_indices(scans.len()) {
+            let scan = &scans[index];
+            if !uncached.iter().any(|s| s.time == scan.time) {
+                continue;
             }
-            for handle in handles {
-                let _ = handle.await;
+            let Ok(permit) = SLOTS.try_acquire() else {
+                break;
+            };
+            let state = Arc::clone(&state);
+            let scan = scan.clone();
+            tokio::spawn(async move {
+                let _permit = permit;
+                let _ = state.decoded.get(&state.fetcher, &scan).await;
+            });
+        }
+    } else if !uncached.is_empty() {
+        // Other API clients expect the newest bounds to be warmed first.
+        tokio::spawn(async move {
+            for scan in uncached.into_iter().take(MAX_WARM_SCANS) {
+                let _ = exact_bounds(
+                    &state.fetcher,
+                    &state.decoded,
+                    &state.frame_cache,
+                    &scan,
+                    product,
+                )
+                .await;
             }
         });
     }
@@ -686,6 +695,15 @@ async fn list_frames(State(state): State<Arc<AppState>>, Query(q): Query<FramesQ
 /// How many uncached scans a listing warms exact bounds for in the
 /// background (newest first). See the warmer in `list_frames`.
 const MAX_WARM_SCANS: usize = 6;
+
+/// Midpoints of the four remaining gaps, in the listing's newest-first
+/// order. Short windows already fit in the first one or two batches.
+fn preview_warm_indices(count: usize) -> impl Iterator<Item = usize> {
+    let last = count.saturating_sub(1);
+    let mid = last / 2;
+    let quarters = [0, mid / 2, mid, (mid + last) / 2, last];
+    (0..if count < 9 { 0 } else { 4 }).map(move |i| last - (quarters[i] + quarters[i + 1]) / 2)
+}
 
 /// All scans in the trailing `hours` window, newest first, across
 /// every UTC date the window touches (1..=3 for hours <= 72).
@@ -931,6 +949,8 @@ struct FrameQuery {
     radar: Option<String>,
     time: Option<String>,
     size: Option<u32>,
+    #[serde(default)]
+    projection: FrameProjection,
 }
 
 /// Render-palette generation stamped into frame/tile cache keys. Bump
@@ -1003,7 +1023,10 @@ async fn frame_png(
     };
     let size = q.size.unwrap_or(1024).clamp(256, 2048);
 
-    let key = frame_cache_key(&site, &time, product, size);
+    let mut key = frame_cache_key(&site, &time, product, size);
+    if q.projection == FrameProjection::Mercator {
+        key.push_str("&projection=mercator");
+    }
     let etag = frame_etag(&key);
 
     // Conditional requests: answer 304 without touching the cache or disk.
@@ -1026,18 +1049,34 @@ async fn frame_png(
         }
     }
 
-    // Serve a previously rendered frame if we have one.
-    if let Some(meta) = state.frame_cache.meta(&key) {
-        if let Ok(png) = state.frame_cache.read_body(&key) {
-            let _ = meta;
-            return frame_response(png, &etag, &time);
+    // A cold listing may only know the nominal range. Always send the
+    // actual extent with the projected image, including on disk hits.
+    let response = |png, bounds: Option<Bounds>| {
+        let mut response = frame_response(png, &etag, &time);
+        if q.projection == FrameProjection::Mercator {
+            let bounds =
+                bounds.or_else(|| cached_bounds(&state.frame_cache, &site, &time, product))?;
+            let value = serde_json::to_string(&bounds).ok()?.parse().ok()?;
+            response.headers_mut().insert("x-radar-bounds", value);
+            response.headers_mut().insert(
+                header::ACCESS_CONTROL_EXPOSE_HEADERS,
+                header::HeaderValue::from_static("x-radar-bounds"),
+            );
+        }
+        Some(response)
+    };
+    if let Ok(png) = state.frame_cache.read_body(&key) {
+        if let Some(hit) = response(png, None) {
+            return hit;
         }
     }
 
     // Render: find the exact volume for this time, fetch through the
     // cache, decode, render, store. Coalesced by cache key, so a
     // scrub drag that asks for the same frame several times renders
-    // it once and every requester shares the bytes.
+    // it once and every requester shares the bytes and exact bounds,
+    // even if the best-effort cache writes fail.
+    let site = site.clone();
     let fetcher = state.fetcher.clone();
     let decoded_cache = state.decoded.clone();
     let frame_cache = state.frame_cache.clone();
@@ -1045,7 +1084,7 @@ async fn frame_png(
     let render_key = key.clone();
     let rendered = state
         .renders
-        .coalesced(
+        .coalesced_with_bounds(
             key,
             Box::pin(async move {
                 let scans = list_scans(&fetcher, &site, time.date_naive())
@@ -1066,7 +1105,13 @@ async fn frame_png(
                 let frame = {
                     let _render_permit = render_flights.acquire_render().await;
                     tokio::task::spawn_blocking(move || {
-                        render_frame_from_scan(&decoded, &site_for_render, product, size)
+                        render_projected_frame(
+                            &decoded,
+                            &site_for_render,
+                            product,
+                            size,
+                            q.projection,
+                        )
                     })
                     .await
                     .map_err(|e| (StatusCode::BAD_GATEWAY, format!("render task failed: {e}")))?
@@ -1079,15 +1124,17 @@ async fn frame_png(
                     Some(&http_date(&frame.time)),
                     Some("image/png"),
                 );
-                // Warm the bounds cache so the next /api/frames
-                // listing is exact without a decode of its own.
-                store_bounds(&frame_cache, &site, &frame.time, product, &frame.bounds);
-                Ok(frame.png)
+                // The listing uses the volume start, not the selected
+                // sweep's timestamp (which can differ, e.g. velocity).
+                store_bounds(&frame_cache, &site, &time, product, &frame.bounds);
+                Ok((frame.png, Some(frame.bounds)))
             }),
         )
         .await;
     match rendered {
-        Ok(png) => frame_response(png, &etag, &time),
+        Ok((png, bounds)) => response(png, bounds).unwrap_or_else(|| {
+            api_error(StatusCode::INTERNAL_SERVER_ERROR, "missing preview bounds")
+        }),
         Err((status, message)) => api_error(status, &message),
     }
 }
@@ -1182,6 +1229,31 @@ async fn tile_png(
     if let Some(meta) = state.frame_cache.meta(&key) {
         if let Ok(png) = state.frame_cache.read_body(&key) {
             let _ = meta;
+            return frame_response(png, &etag, &time);
+        }
+    }
+
+    // Tiles outside the volume's exact extent are transparent.
+    // When the bounds warmer has already stored exact bounds for
+    // this volume, serve the empty tile without listing, fetching
+    // or decoding anything — MapLibre asks for the whole viewport,
+    // most of which lies outside a ~5° sweep at zoom 6, and each
+    // such tile previously paid a full decode + lowest-tilt pass
+    // only to come back empty. Cached bounds are exact only (the
+    // nominal fallback is never stored), so this cannot hide echo.
+    if let (Some(bounds), Some(extent)) = (
+        cached_bounds(&state.frame_cache, &site, &time, product),
+        crate::render::tile_extent(z, x, y).map(Bounds::from),
+    ) {
+        if extent.east < bounds.west
+            || extent.west > bounds.east
+            || extent.north < bounds.south
+            || extent.south > bounds.north
+        {
+            let png = crate::render::transparent_tile_png();
+            let _ = state
+                .frame_cache
+                .store(&key, &png, None, None, Some("image/png"));
             return frame_response(png, &etag, &time);
         }
     }
@@ -1297,6 +1369,22 @@ mod tests {
     use chrono::Timelike;
 
     #[test]
+    fn preview_warmup_fills_the_gaps_between_the_first_five_scans() {
+        // The API lists newest first. The slider counts from the oldest scan.
+        let oldest_first: Vec<_> = preview_warm_indices(40).map(|i| 39 - i).collect();
+        assert_eq!(oldest_first, [4, 14, 24, 34]);
+        for n in 0..=40 {
+            let indices: Vec<_> = preview_warm_indices(n).collect();
+            assert!(indices.len() <= 4);
+            assert!(indices.iter().all(|&i| i < n));
+            assert!(indices.windows(2).all(|pair| pair[0] > pair[1]));
+            if n < 9 {
+                assert!(indices.is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn window_scans_filters_sorts_dedupes_and_caps() {
         let at = |h: i64| {
             Utc.with_ymd_and_hms(2026, 12, 25, 0, 0, 0).unwrap() + chrono::Duration::hours(h)
@@ -1320,6 +1408,85 @@ mod tests {
             .map(|s| s.time.hour())
             .collect();
         assert_eq!(all, vec![2, 1]);
+    }
+
+    #[tokio::test]
+    async fn mercator_waiters_get_fresh_bounds_when_the_cache_write_fails() {
+        let root = std::env::temp_dir().join(format!("radard-bounds-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let state = Arc::new(AppState {
+            fetcher: Fetcher::new(DiskCache::at(root.join("raw")).unwrap()).unwrap(),
+            frame_cache: DiskCache::at(root.join("frames")).unwrap(),
+            decoded: DecodeCache::new(),
+            renders: RenderFlights::new(),
+            warming: WarmJobs::default(),
+        });
+        // A regular file blocks writes even when the test runs as root.
+        std::fs::remove_dir_all(root.join("frames")).unwrap();
+        std::fs::write(root.join("frames"), b"blocked").unwrap();
+        let time = Utc.with_ymd_and_hms(2026, 12, 25, 0, 3, 21).unwrap();
+        let product = Product::Reflectivity;
+        let key = frame_cache_key("KDDC", &time, product, 512) + "&projection=mercator";
+        let bounds = Bounds {
+            west: -105.1,
+            south: 33.6,
+            east: -94.8,
+            north: 41.9,
+        };
+        let expected = serde_json::to_string(&bounds).unwrap();
+        let cache = state.frame_cache.clone();
+        let leader = state.renders.coalesced_with_bounds(key, async move {
+            store_bounds(&cache, "KDDC", &time, product, &bounds);
+            Ok((b"preview".to_vec(), Some(bounds)))
+        });
+        let request = || {
+            frame_png(
+                State(Arc::clone(&state)),
+                Default::default(),
+                Query(FrameQuery {
+                    radar: Some("KDDC".into()),
+                    time: Some(time.to_rfc3339()),
+                    product: None,
+                    size: Some(512),
+                    projection: FrameProjection::Mercator,
+                }),
+            )
+        };
+        // Register the offline producer before either handler can start a fetch.
+        let (rendered, a, b) = tokio::join!(biased; leader, request(), request());
+        assert!(cached_bounds(&state.frame_cache, "KDDC", &time, product).is_none());
+        std::fs::remove_dir_all(root).unwrap();
+        rendered.unwrap();
+        for response in [a, b] {
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()["x-radar-bounds"], expected.as_str());
+            let body = axum::body::to_bytes(response.into_body(), 100)
+                .await
+                .unwrap();
+            assert_eq!(body, "preview");
+        }
+    }
+
+    #[tokio::test]
+    async fn simultaneous_preview_requests_share_the_same_render_even_under_lock_contention() {
+        let flights = RenderFlights::new();
+        // Queue both readers before either can check for an existing render.
+        // Unlocking between check and insertion would start two producers.
+        let gate = flights.inner.inflight.lock().await;
+        let produce = |byte: u8| {
+            Box::pin(async move {
+                tokio::task::yield_now().await;
+                Ok(vec![byte])
+            }) as RenderFuture
+        };
+        let mut first = std::pin::pin!(flights.coalesced("img".into(), produce(1)));
+        let mut second = std::pin::pin!(flights.coalesced("img".into(), produce(2)));
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(first.as_mut().poll(&mut cx).is_pending());
+        assert!(second.as_mut().poll(&mut cx).is_pending());
+        drop(gate);
+        let (a, b) = tokio::join!(first, second);
+        assert_eq!(a.unwrap(), b.unwrap());
     }
 
     #[tokio::test]

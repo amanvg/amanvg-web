@@ -164,10 +164,12 @@ impl Fetcher {
     /// this future does not cancel the leader.
     async fn await_flight(flight: &InFlight) -> Result<Fetched> {
         loop {
+            // Subscribe before checking: notify_waiters does not store a permit.
+            let done = flight.done.notified();
             if let Some(result) = flight.result.lock().await.clone() {
                 return result.as_ref().clone().map_err(anyhow::Error::msg);
             }
-            flight.done.notified().await;
+            done.await;
         }
     }
 

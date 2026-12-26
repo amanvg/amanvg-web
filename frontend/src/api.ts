@@ -52,15 +52,35 @@ export function nearestRadar(lat: number, lon: number): Promise<Radar[]> {
 export async function listFrames(
   radar: string,
   product: string = 'reflectivity',
-  opts: { hours?: number; limit?: number } = {},
+  opts: { hours?: number; limit?: number; preview?: boolean } = {},
   signal?: AbortSignal,
 ): Promise<Frame[]> {
   const params = new URLSearchParams({ product, radar })
   if (opts.hours !== undefined) params.set('hours', String(opts.hours))
   if (opts.limit !== undefined) params.set('limit', String(opts.limit))
+  if (opts.preview) params.set('preview', 'true')
   const raw = await getJson<Frame[]>(`/api/frames?${params}`, signal)
   // API returns newest first; the loop plays oldest -> newest.
   return raw
     .map((f) => ({ ...f, url: `${BASE}${f.url}` }))
     .reverse()
+}
+
+// A cold listing only knows the station's nominal range. Use the extent of
+// the actual rendered sweep so the preview lines up with the detail tiles.
+export async function loadPreview(frame: Frame, signal: AbortSignal) {
+  const url = new URL(frame.url, location.href)
+  url.searchParams.set('size', '512')
+  url.searchParams.set('projection', 'mercator')
+  const res = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) })
+  if (!res.ok) throw new Error(`Preview failed: ${res.status}`)
+  const bounds: Bounds = JSON.parse(res.headers.get('X-Radar-Bounds') ?? 'null')
+  if (!bounds || ![bounds.west, bounds.south, bounds.east, bounds.north].every(Number.isFinite)
+      || bounds.south >= bounds.north || bounds.west >= bounds.east) {
+    throw new Error('Invalid radar image extent')
+  }
+  const blob = await res.blob()
+  signal.throwIfAborted()
+  const image = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' })
+  return { image, bounds }
 }

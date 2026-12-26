@@ -142,6 +142,66 @@ async fn tiles_validate_inputs_without_network() {
 }
 
 #[tokio::test]
+async fn map_preview_has_its_own_cache_entry_and_exact_bounds() {
+    use chrono::{TimeZone, Utc};
+    use nexrad::model::data::Product;
+    use radard::render::Bounds;
+
+    let (app, root) = test_app();
+    let cache = DiskCache::at(root.join("frames")).unwrap();
+    let time = Utc.with_ymd_and_hms(2026, 12, 25, 0, 3, 21).unwrap();
+    let product = Product::Reflectivity;
+    let key = api::frame_cache_key("KDDC", &time, product, 512);
+    let projected = format!("{key}&projection=mercator");
+    let bounds = Bounds {
+        west: -105.1,
+        south: 33.6,
+        east: -94.8,
+        north: 41.9,
+    };
+    cache.store(&key, b"geographic", None, None, None).unwrap();
+    cache
+        .store(&projected, b"map preview", None, None, None)
+        .unwrap();
+    cache
+        .store(
+            &api::frame_bounds_key("KDDC", &time, product),
+            &serde_json::to_vec(&bounds).unwrap(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+    let url = "/api/frame.png?radar=KDDC&time=2026-12-25T00:03:21Z&size=512";
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("{url}&projection=mercator"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let (parts, body) = resp.into_parts();
+    assert_eq!(
+        axum::body::to_bytes(body, 100).await.unwrap(),
+        "map preview"
+    );
+    assert_eq!(
+        serde_json::from_slice::<Bounds>(parts.headers["x-radar-bounds"].as_bytes()).unwrap(),
+        bounds
+    );
+    assert_eq!(get(&app, url).await.1, "geographic");
+    assert_eq!(
+        get(&app, &format!("{url}&projection=invalid")).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
 async fn frame_png_validates_inputs_without_network() {
     let (app, _root) = test_app();
     assert_eq!(get(&app, "/api/frame.png").await.0, StatusCode::BAD_REQUEST);

@@ -30,18 +30,24 @@
         </div>
       </header>
 
-      <main id="map" role="application" aria-label="Radar map"></main>
-
-      <div id="status" role="alert" class="empty"><span id="status-text"></span><button id="retry-load" type="button" hidden>Retry</button></div>
+      <div class="viewport">
+        <main id="map" role="application" aria-label="Radar map"></main>
+        <div id="status" role="alert" class="empty"><span id="status-text"></span><button id="retry-load" type="button" hidden>Retry</button></div>
+      </div>
 
       <footer id="player">
         <div class="transport">
           <button id="prev" type="button" aria-label="Previous frame">‹</button>
           <button id="play" type="button" aria-label="Play loop">▶ Play</button>
           <button id="next" type="button" aria-label="Next frame">›</button>
-          <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Frame" />
+          <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Frame" disabled />
           <span id="frame-count">– / –</span>
+        </div>
+        <div class="readout">
+          <div id="time-label">—</div>
           <span id="preload-status" class="muted"></span>
+        </div>
+        <div class="settings">
           <label>Speed
             <select id="speed">
               <option value="0.5">0.5×</option>
@@ -56,7 +62,6 @@
             <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.85" />
           </label>
         </div>
-        <div id="time-label">—</div>
         <div id="legend" aria-label="Reflectivity legend, decibels">
           <div id="colorbar"></div>
           <div id="colorbar-ticks"></div>

@@ -2,6 +2,9 @@
 
 ## 2026-12-26
 
+- Scrubbing and playback now use decoded radar images, with sharper tiles loaded only for the frame you stop on.
+- New stations buffer both ends and the middle of the loop first, labeling the actual scan shown while the selected frame loads.
+- The timeline stays wide and steady on smaller screens, and pressing an arrow key steps one frame.
 - The bottom bar stays put when switching stations: the Play/Pause, prev, and next buttons now have fixed widths so the ▶ Play / ⏸ Pause label swap no longer shifts the scrubber and everything after it; the transport stretches so the scrubber fills the row instead of leaving a void; the preload message is content-sized (capped at 16rem) and takes space only from the scrubber; the timestamp reserves its full `· LATEST` width; and the status banner reserves its row height while empty instead of pushing the bar down when a "Loading frames…" message appears. Playback also resumes after a station switch instead of always pausing (the load success handler read the playing flag after the frame clear had already reset it).
 - The bottom bar no longer grows when the "Preloading slideshow…" message appears: the footer is a single non-wrapping row and the preload status gets a fixed-width slot that truncates with an ellipsis.
 - The basemap is now Esri World Street Map (light, key-less), like RadarScope's default: roads, town names, and state/country labels instead of the previous unlabelled dark gray tiles. The selected site gets a red dot with a dashed 240 km range ring drawn as DOM markers so it stays visible on top of the echo.

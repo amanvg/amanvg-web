@@ -1,34 +1,16 @@
 import * as maplibregl from 'maplibre-gl'
+import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './style.css'
-import { listFrames, listRadars, nearestRadar, type Frame, type Radar } from './api'
+import { listFrames, listRadars, loadPreview, nearestRadar, type Frame, type Radar } from './api'
 import { PRODUCT_SCALES, scaleGradient, scalePosition, type ProductId } from './colorbar'
 import { FrameLoader } from './frame-loading'
-import { TilePrefetcher, tilesForView, type LatLonBounds, type TileCoord } from './tile-prefetch'
+import { FrameBuffer } from './frame-buffer'
+import { RadarLayer } from './radar-layer'
 
-const FRAME_SOURCE = 'radar-frame'
-const FRAME_LAYER = 'radar-frame-layer'
-// Whole-frame PNG shown beneath the slippy tiles while they load, so
-// playback never blanks out on a cold frame. Replaced by tiles as
-// they arrive; removed with the frame layer on a station change.
-const PLACEHOLDER_SOURCE = 'radar-placeholder'
-const PLACEHOLDER_LAYER = 'radar-placeholder-layer'
 const REFRESH_MS = 120_000
 const SPEEDS: Record<string, number> = { '0.5': 2400, '1': 1200, '2': 600, '4': 300, '8': 150, '16': 75 } // ms per frame
-// Frames warmed in the direction of travel (nearest first). At 4x
-// (300 ms/frame) a cold tile render needs ~1 s of lead; 4 frames
-// covers it, and the disk/HTTP caches make the second pass over a
-// window instant. Only one frame is warmed in the opposite
-// direction, so scrubbing back gets the same lead as playing
-// forward — warming just 1 behind made every backward step cold.
-const PREFETCH_DIRECTION = 4
-const PREFETCH_OPPOSITE = 1
-// Loop length, RadarScope-style: the display is the most recent 40
-// volumes from a fixed 24 h lookback. The 24 h window used to
-// return ~207 frames, which is what made a
-// station switch feel like warming a day of weather; 40 frames is
-// ~3 h at a 5-minute scan rate and keeps preload, scrubbing and
-// the backend warm all bounded by the same number.
+// Bound the decoded loop to the 40 most recent volumes from the last day.
 const MAX_LOOP_FRAMES = 40
 
 const $ = <T extends HTMLElement>(sel: string) => {
@@ -78,8 +60,6 @@ function renderLegend(product: ProductId) {
 
 let product: ProductId =
   new URLSearchParams(location.search).get('product') === 'velocity' ? 'velocity' : 'reflectivity'
-// Fixed lookback for frame listings and backend warming. (Was a
-// user-selectable 1 h / 6 h / 24 h control; removed, 24 h kept.)
 const WINDOW_HOURS = 24
 let radars: Radar[] = []
 let frames: Frame[] = []
@@ -87,117 +67,18 @@ let index = 0
 let playing = false
 let timer: ReturnType<typeof setInterval> | null = null
 let map: maplibregl.Map | null = null
-let currentTiles: string | null = null
+let radarLayer: RadarLayer | null = null
 let stationsVisible = false
-const prefetcher = new TilePrefetcher()
+let scrubbing = false
+let detailTimer: number | undefined
+const buffer = new FrameBuffer(loadPreview, presentFrame)
+const localTime = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' })
 const stationMarkers = new Map<string, maplibregl.Marker>()
 
 /// Slippy-tile template for `frame` (product + radar + time are baked
 /// in; MapLibre substitutes {z}/{x}/{y}).
 function tileTemplate(frame: Frame): string {
   return `${import.meta.env.VITE_API_BASE ?? ''}/tiles/${frame.product}/${frame.radar}/{z}/{x}/{y}.png?time=${encodeURIComponent(frame.time)}`
-}
-
-function tileUrl(frame: { product: string; radar: string; time: string }, tile: TileCoord): string {
-  return `${import.meta.env.VITE_API_BASE ?? ''}/tiles/${frame.product}/${frame.radar}/${tile.z}/${tile.x}/${tile.y}.png?time=${encodeURIComponent(frame.time)}`
-}
-
-let lastPrefetchIndex: number | null = null
-
-/// Warm the viewport tiles for frames around `index`, nearest first
-/// in the direction of travel (backwards gets the same lead as
-/// forwards). A single batched call supersedes the previous batch's
-/// queued requests, so a scrub drag doesn't pile up tiles for frames
-/// already skipped past. Prefetching is viewport-scoped, so a pan
-/// re-warms for the new view via the `moveend` handler.
-function prefetchAround(index: number) {
-  // While a flyTo (station change) is still animating, getBounds()
-  // is a viewport between the old and new station: prefetching
-  // against it enqueues tiles for a view that will never be shown
-  // and `seen` marks them done. The moveend handler re-runs this
-  // once the fly settles, against the real bounds.
-  if (!map || frames.length === 0 || map.isMoving()) return
-  const bounds = map.getBounds()
-  const view: LatLonBounds = {
-    west: bounds.getWest(),
-    south: bounds.getSouth(),
-    east: bounds.getEast(),
-    north: bounds.getNorth(),
-  }
-  const direction =
-    lastPrefetchIndex === null || index === lastPrefetchIndex ? 0 : index < lastPrefetchIndex ? -1 : 1
-  lastPrefetchIndex = index
-  const offsets: number[] = []
-  if (direction === -1) {
-    for (let d = 1; d <= PREFETCH_DIRECTION; d++) offsets.push(-d)
-    for (let d = 1; d <= PREFETCH_OPPOSITE; d++) offsets.push(d)
-  } else if (direction === 1) {
-    for (let d = 1; d <= PREFETCH_DIRECTION; d++) offsets.push(d)
-    for (let d = 1; d <= PREFETCH_OPPOSITE; d++) offsets.push(-d)
-  } else {
-    // First show or a pan: warm both ways, nearest first.
-    for (let d = 1; d <= PREFETCH_DIRECTION; d++) offsets.push(d, -d)
-  }
-  const targets = offsets
-    .map((d) => (playing ? (index + d + frames.length) % frames.length : index + d))
-    .filter((t) => t >= 0 && t < frames.length && t !== index)
-  prefetcher.prefetch(targets.map((t) => frames[t]), view, map.getZoom(), tileUrl)
-}
-
-/// Preload the whole selected window's viewport tiles, starting at
-/// the current frame and wrapping in playback order, so scrubbing
-/// anywhere in the window hits only warm caches. Near-frame
-/// prefetching still jumps the queue; a pan/zoom re-runs this and
-/// only fetches tiles not already seen.
-function preloadSlideshow() {
-  // Same mid-flight guard as prefetchAround: the moveend handler
-  // re-runs this with settled bounds. Without it, a station change
-  // preloaded against the old station's viewport (usually zero
-  // intersecting tiles), leaving the new station's preload to the
-  // moveend alone — and, via the `!progress` check in the poll
-  // below, firing the bulk warm immediately instead of deferring.
-  if (!map || frames.length === 0 || map.isMoving()) return
-  const bounds = map.getBounds()
-  const view: LatLonBounds = {
-    west: bounds.getWest(),
-    south: bounds.getSouth(),
-    east: bounds.getEast(),
-    north: bounds.getNorth(),
-  }
-  const ordered = Array.from({ length: frames.length }, (_, k) => frames[(index + k) % frames.length])
-  prefetcher.preloadAll(ordered, view, map.getZoom(), tileUrl)
-}
-
-/// Bulk whole-frame warming, deferred until the viewport-tile
-/// preload has landed (see the progress interval in `init`):
-/// firing it at load time made 165 placeholder renders compete
-/// with the first frame's tiles for decode/render slots, and the
-/// placeholder is only a fallback for frames whose tiles are not
-/// warmed yet. `null` while no warm is pending.
-let deferredWarm: { radarId: string; deadline: number } | null = null
-// Fallback only when no preload job ever started (e.g. the settled
-// viewport does not intersect the station at all). A running preload
-// on a cold 24 h window takes ~90 s, so the old 20 s deadline fired
-// the bulk warm straight into the middle of it.
-const WARM_DEFER_MS = 20_000
-
-/// Ask the backend to pre-render every frame in the window's
-/// whole-frame PNG (the placeholder size) into its disk cache.
-/// Fire-and-forget: placeholders then hit the cache on first show.
-function warmBackendFrames(radarId: string) {
-  const base = import.meta.env.VITE_API_BASE ?? ''
-  void fetch(
-    `${base}/api/warm?radar=${encodeURIComponent(radarId)}&product=${encodeURIComponent(product)}&hours=${WINDOW_HOURS}&limit=${MAX_LOOP_FRAMES}&size=512`,
-  ).catch(() => { /* warming is a best-effort cache fill */ })
-}
-
-/// Tell the backend to stop warming any other station's window.
-/// The previous station's warm is fire-and-forget, so without this
-/// it keeps decoding/rendering its frames while the new station's
-/// tiles are cold. Fire-and-forget: warming is a best-effort fill.
-function cancelOtherWarms(radarId: string) {
-  const base = import.meta.env.VITE_API_BASE ?? ''
-  void fetch(`${base}/api/warm/cancel?radar=${encodeURIComponent(radarId)}`).catch(() => {})
 }
 
 /// The one and only basemap: Esri World Street Map (free, key-less).
@@ -229,10 +110,7 @@ function restoreOverlays() {
   if (!map) return
   const radar = radars.find((r) => r.id === radarSelect.value) ?? radars[0]
   if (radar) setSiteOverlay(radar)
-  if (frames.length) {
-    currentTiles = null
-    showFrame(index)
-  }
+  presentFrame()
   refreshStationButtons()
 }
 
@@ -276,7 +154,6 @@ function updateStationButtonsActive() {
 let retryLoad: (() => void) | null = null
 function setStatus(msg: string | null, retry = false) {
   if (!msg) retryLoad = null
-  // `empty` hides the content but keeps the row's height reserved.
   statusEl.classList.toggle('empty', !msg)
   if (msg) statusText.textContent = msg
   retryBtn.hidden = !msg || !retry || !retryLoad
@@ -337,124 +214,80 @@ function updateRangeRingSize() {
   rangeRingCircle.setAttribute('r', String(r))
 }
 
-function showFrame(i: number, announce = true) {
-  if (frames.length === 0) return
+function cancelDetail() {
+  window.clearTimeout(detailTimer)
+  detailTimer = undefined
+}
+
+// Leave the selected image on screen while its native tiles load. Nothing
+// in this path runs per pointer move, playback tick or background completion.
+function scheduleDetail() {
+  if (!radarLayer || scrubbing || playing || map?.isMoving() || detailTimer !== undefined) return
+  if (buffer.nearest(index)?.index !== index) return
+  detailTimer = window.setTimeout(() => {
+    detailTimer = undefined
+    radarLayer?.sharpen(tileTemplate(frames[index]))
+  }, 150)
+}
+
+function presentFrame() {
+  if (!frames.length) return
+  const match = buffer.nearest(index)
+  const failed = buffer.hasFailed(index)
+  const exact = match?.index === index
+  // The counter and thumb are the request; the timestamp always describes
+  // the image on screen, even on a partially buffered station.
+  if (match && radarLayer) {
+    radarLayer.show(match.preview)
+    const frame = frames[match.index]
+    const when = new Date(frame.time)
+    timeLabel.dataset.time = frame.time
+    timeLabel.textContent = `${localTime.format(when)} local${match.index === frames.length - 1 ? ' · LATEST' : ''}\n` +
+      `${when.toISOString().slice(0, 19).replace('T', ' ')} UTC`
+  } else {
+    radarLayer?.clear()
+    delete timeLabel.dataset.time
+    timeLabel.textContent = '—'
+  }
+  preloadStatus.dataset.ready = String(buffer.ready === frames.length)
+  if (!exact) {
+    const shown = match ? `Showing ${match.index + 1} · ` : ''
+    preloadStatus.textContent = shown + (failed ? `${index + 1} unavailable` : `Loading ${index + 1}…`)
+  } else if (buffer.ready + buffer.failures < frames.length) {
+    preloadStatus.textContent = `Buffered ${buffer.ready} / ${frames.length}`
+  } else {
+    preloadStatus.textContent = buffer.failures ? `${buffer.failures} unavailable` : ''
+  }
+  if (exact) scheduleDetail()
+}
+
+function showFrame(i: number) {
+  if (!frames.length) return
+  cancelDetail()
   index = Math.max(0, Math.min(i, frames.length - 1))
-  const frame = frames[index]
-  const template = tileTemplate(frame)
-  scrub.value = String(index)
-  scrub.max = String(frames.length - 1)
+  if (scrub.valueAsNumber !== index) scrub.valueAsNumber = index
   frameCount.textContent = `${index + 1} / ${frames.length}`
-  const when = new Date(frame.time)
-  timeLabel.textContent =
-    `${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} local` +
-    ` · ${when.toISOString().replace('T', ' ').replace(/:\d\dZ$/, ' UTC')}` +
-    (index === frames.length - 1 ? ' · LATEST' : '')
-  if (announce && map && currentTiles !== template) {
-    currentTiles = template
-    // The placeholder costs a 512px decode + texture upload on
-    // every frame change. Only pay it for frames whose viewport
-    // tiles aren't already warmed — on a warmed frame it would
-    // just be drawn underneath tiles that arrive instantly, and
-    // a stale one from the previous frame must be hidden, not
-    // left showing through transparent tile gaps.
-    const bounds = map.getBounds()
-    const view: LatLonBounds = {
-      west: bounds.getWest(),
-      south: bounds.getSouth(),
-      east: bounds.getEast(),
-      north: bounds.getNorth(),
-    }
-    // No viewport tiles for this frame (view off the sweep's extent):
-    // the placeholder would be the only thing drawn, so hide any
-    // stale one instead of paying a whole-frame render for it.
-    if (tilesForView(frame, view, map.getZoom()).length === 0) {
-      hidePlaceholder()
-    } else if (prefetcher.isFrameWarmed(frame, view, map.getZoom(), tileUrl)) {
-      hidePlaceholder()
-    } else {
-      showPlaceholder(frame)
-    }
-    const source = map.getSource(FRAME_SOURCE) as maplibregl.RasterTileSource | undefined
-    if (source) {
-      source.setTiles([template]) // setTiles re-renders the map itself
-    } else {
-      map.addSource(FRAME_SOURCE, {
-        type: 'raster',
-        tiles: [template],
-        tileSize: 256,
-        minzoom: 0,
-        maxzoom: 19,
-      })
-      map.addLayer({
-        id: FRAME_LAYER,
-        type: 'raster',
-        source: FRAME_SOURCE,
-        paint: {
-          'raster-opacity': Number(opacity.value),
-          'raster-resampling': 'linear',
-          // Default is 300 ms: at 4x playback every frame would
-          // be mid-fade, compositing old and new tiles together.
-          'raster-fade-duration': 0,
-        },
-      })
-    }
-  }
-  if (map) prefetchAround(index)
-}
-
-/// Show the whole-frame PNG (512px, behind the tiles) for `frame`
-/// under its bounds, so a cold frame renders instantly instead of
-/// waiting on its first tile. `raster-fade-duration: 0` keeps the
-/// swap from flashing when the tiles take over.
-function hidePlaceholder() {
-  if (map?.getLayer(PLACEHOLDER_LAYER)) {
-    map.setLayoutProperty(PLACEHOLDER_LAYER, 'visibility', 'none')
-  }
-}
-
-function showPlaceholder(frame: Frame) {
-  if (!map) return
-  if (map.getLayer(PLACEHOLDER_LAYER)) {
-    map.setLayoutProperty(PLACEHOLDER_LAYER, 'visibility', 'visible')
-  }
-  const { west, south, east, north } = frame.bounds
-  const coordinates: maplibregl.Coordinates = [
-    [west, north],
-    [east, north],
-    [east, south],
-    [west, south],
-  ]
-  const url = `${frame.url}${frame.url.includes('?') ? '&' : '?'}size=512`
-  const source = map.getSource(PLACEHOLDER_SOURCE) as maplibregl.ImageSource | undefined
-  if (source) {
-    source.updateImage({ url, coordinates })
-    return
-  }
-  map.addSource(PLACEHOLDER_SOURCE, { type: 'image', url, coordinates })
-  map.addLayer(
-    {
-      id: PLACEHOLDER_LAYER,
-      type: 'raster',
-      source: PLACEHOLDER_SOURCE,
-      paint: {
-        'raster-opacity': Number(opacity.value),
-        'raster-resampling': 'linear',
-        'raster-fade-duration': 0,
-      },
-    },
-    map.getLayer(FRAME_LAYER) ? FRAME_LAYER : undefined,
-  )
+  scrub.setAttribute('aria-valuetext', `Frame ${index + 1} of ${frames.length}, ${frames[index].time}`)
+  buffer.select(index)
+  presentFrame()
 }
 
 function setPlaying(value: boolean) {
-  playing = value
+  playing = value && frames.length > 1
   playBtn.textContent = playing ? '⏸ Pause' : '▶ Play'
   playBtn.setAttribute('aria-label', playing ? 'Pause loop' : 'Play loop')
   if (timer) clearInterval(timer)
   timer = null
-  if (playing && frames.length > 1) {
-    timer = setInterval(() => showFrame((index + 1) % frames.length), SPEEDS[speedSel.value] ?? 1200)
+  if (playing) {
+    cancelDetail()
+    timer = setInterval(() => {
+      if (!buffer.hasFailed(index) && buffer.nearest(index)?.index !== index) return
+      const next = buffer.nextForPlayback(index)
+      if (next === null) setPlaying(false)
+      else if (next !== index) showFrame(next)
+    }, SPEEDS[speedSel.value] ?? 1200)
+  } else {
+    scheduleDetail()
   }
 }
 
@@ -470,42 +303,40 @@ let displayedKey: string | null = null
 let resumePlaying = false
 
 function clearDisplayedFrames() {
-  if (map?.getLayer(PLACEHOLDER_LAYER)) map.removeLayer(PLACEHOLDER_LAYER)
-  if (map?.getSource(PLACEHOLDER_SOURCE)) map.removeSource(PLACEHOLDER_SOURCE)
-  if (map?.getLayer(FRAME_LAYER)) map.removeLayer(FRAME_LAYER)
-  if (map?.getSource(FRAME_SOURCE)) map.removeSource(FRAME_SOURCE)
-  prefetcher.reset()
-  // A pending deferred warm belongs to the station being replaced:
-  // firing it after the switch would render the old station's
-  // window on the backend while the new station's tiles are cold,
-  // competing through the shared render semaphore.
-  deferredWarm = null
-  lastPrefetchIndex = null
+  scrubbing = false
+  cancelDetail()
+  radarLayer?.clear()
   frames = []
   index = 0
-  currentTiles = null
+  buffer.setWindow(frames, index)
   displayedKey = null
   timeLabel.textContent = '—'
+  delete timeLabel.dataset.time
+  preloadStatus.textContent = ''
+  preloadStatus.dataset.ready = 'false'
   frameCount.textContent = '– / –'
+  scrub.disabled = true
   scrub.max = '0'
   scrub.value = '0'
+  scrub.removeAttribute('aria-valuetext')
   setPlaying(false)
 }
 
 const frameLoader = new FrameLoader<Frame[]>(
   (key, signal) => {
     const [radarId, frameProduct, hours] = key.split('|')
-    return listFrames(radarId, frameProduct, { hours: Number(hours), limit: MAX_LOOP_FRAMES }, signal)
+    return listFrames(radarId, frameProduct, { hours: Number(hours), limit: MAX_LOOP_FRAMES, preview: true }, signal)
   },
   {
     onStart: (key) => {
       const radarId = key.split('|')[0]
-      resumePlaying = playing
-      if (key !== displayedKey) clearDisplayedFrames()
-      setStatus(`Loading frames for ${radarId}…`)
+      if (key !== displayedKey) {
+        resumePlaying = playing || resumePlaying
+        clearDisplayedFrames()
+        setStatus(`Loading frames for ${radarId}…`)
+      }
     },
     onSuccess: (key, next) => {
-      const radarId = key.split('|')[0]
       if (next.length === 0) {
         handleFrameLoadError(key, new Error('no volumes returned'))
         return
@@ -518,19 +349,14 @@ const frameLoader = new FrameLoader<Frame[]>(
       const prevTime = frames[index]?.time
       frames = next
       const keepIndex = prevTime ? next.findIndex((f) => f.time === prevTime) : -1
-      showFrame(keepIndex === -1 ? next.length - 1 : Math.max(0, keepIndex), false)
-      // Re-show with the image update (showFrame above skipped it).
-      currentTiles = null
-      showFrame(index)
+      index = keepIndex === -1 ? next.length - 1 : keepIndex
+      scrub.max = String(next.length - 1)
+      scrub.disabled = next.length < 2
+      buffer.setWindow(frames, index)
       displayedKey = key
-      if (wasPlaying) setPlaying(true)
       setStatus(null)
-      // Preload this viewport's tiles for the loop (at most 40
-      // frames) so playback/scrubbing flows on caches; bulk
-      // whole-frame warming follows once the preload lands
-      // (see deferredWarm).
-      deferredWarm = { radarId, deadline: Date.now() + WARM_DEFER_MS }
-      preloadSlideshow()
+      showFrame(index)
+      if (wasPlaying) setPlaying(true)
     },
     onError: (key, err) => handleFrameLoadError(key, err),
   },
@@ -540,7 +366,7 @@ function handleFrameLoadError(key: string, err: Error) {
   const radarId = key.split('|')[0]
   resumePlaying = false
   retryLoad = () => { void frameLoader.load(key) }
-  setStatus(`Couldn't load frames for ${radarId}: ${err.message} — showing nothing rather than stale data.`, true)
+  setStatus(`Couldn't load frames for ${radarId}: ${err.message}`, true)
   setPlaying(false)
 }
 
@@ -555,14 +381,10 @@ function selectRadar(id: string, fly = true) {
   const params = new URLSearchParams(location.search)
   params.set('radar', id)
   history.replaceState(null, '', `${location.pathname}?${params}`)
-  if (fly && map) map.flyTo({ center: [radar.lon, radar.lat], zoom: 6, essential: true })
+  loadFrames(id)
+  if (fly && map) map.flyTo({ center: [radar.lon, radar.lat], zoom: 6, duration: 500 })
   setSiteOverlay(radar)
   updateStationButtonsActive()
-  // Stop the previous station's bulk warm before its frames are
-  // even requested; it would otherwise keep rendering while this
-  // station's tiles are cold.
-  cancelOtherWarms(id)
-  loadFrames(id)
 }
 
 // Radar search: a combobox whose suggestion list drops down from the
@@ -641,7 +463,11 @@ async function init() {
     setStatus(`Couldn't load radar list: ${err instanceof Error ? err.message : err}. Is radard running? (cargo run -- serve)`)
     return
   }
-  if (!radars.some((r) => r.id === initial) && radars.length) radarSelect.value = initial
+  const initialRadar = radars.find((r) => r.id === initial) ?? radars[0]
+  if (!initialRadar) {
+    setStatus('No radar stations available.')
+    return
+  }
 
   for (const r of radars) {
     const opt = document.createElement('option')
@@ -649,35 +475,35 @@ async function init() {
     opt.textContent = `${r.id} — ${r.name}`
     radarSelect.append(opt)
   }
-  radarSelect.value = radars.some((r) => r.id === initial) ? initial : (radars[0]?.id ?? '')
+  radarSelect.value = initialRadar.id
 
+  // Let Vite serve the worker from its own bundle, not the optimized dependency directory.
+  maplibregl.setWorkerUrl(mapWorkerUrl)
   map = new maplibregl.Map({
     container: mapEl,
     style: basemapStyle(),
-    center: [-98.4, 37.4], // Dodge City, KS (KDDC)
+    center: [initialRadar.lon, initialRadar.lat],
     zoom: 6,
   })
   map.addControl(new maplibregl.NavigationControl(), 'top-right')
   map.addControl(new maplibregl.ScaleControl(), 'bottom-right')
   // The range-ring SVG is sized in screen pixels; keep it tracking zoom.
   map.on('move', updateRangeRingSize)
-  // Station buttons are viewport-culled; re-derive them as the view pans/zooms.
+  map.on('movestart', () => {
+    cancelDetail()
+    radarLayer?.dropDetail()
+  })
   map.on('moveend', () => {
     if (stationsVisible) refreshStationButtons()
-    prefetchAround(index)
-    preloadSlideshow()
+    scheduleDetail()
   })
-  let initialLoad = true
-  map.on('style.load', () => {
-    // First load: position on the requested radar and fetch frames.
-    if (initialLoad) {
-      initialLoad = false
-      const radar = radars.find((r) => r.id === radarSelect.value) ?? radars[0]
-      if (radar && initial !== 'KDDC') map?.flyTo({ center: [radar.lon, radar.lat], zoom: 6, essential: true })
-      loadFrames(radarSelect.value)
-    }
+  map.once('style.load', () => {
+    if (!map) return
+    radarLayer = new RadarLayer(map, Number(opacity.value))
     restoreOverlays()
   })
+  // Start fetching in parallel, but never touch a source before style.load.
+  loadFrames(radarSelect.value)
 
   radarSelect.addEventListener('change', () => selectRadar(radarSelect.value))
   productSelect.addEventListener('change', () => {
@@ -687,7 +513,6 @@ async function init() {
     history.replaceState(null, '', `${location.pathname}?${params}`)
     renderLegend(product)
     setPlaying(false)
-    currentTiles = null // force a fresh tile template for the new product
     if (radarSelect.value) loadFrames(radarSelect.value)
   })
   radarSearch.addEventListener('focus', openRadarSuggestions)
@@ -750,29 +575,31 @@ async function init() {
     setPlaying(false)
     showFrame(index + 1)
   })
-  // A drag fires `input` far faster than a frame can change: each
-  // showFrame re-points the tile source and re-fetches the
-  // placeholder, so uncoalesced drags queued tile renders for
-  // frames already skipped past. Collapse a burst to the latest
-  // target, one show per animation frame.
-  let scrubTarget: number | null = null
-  let scrubRaf = 0
+  // The range already handles mouse, touch and keyboard input. Update its
+  // bitmap synchronously; only the higher resolution refinement is delayed.
+  scrub.addEventListener('pointerdown', () => {
+    scrubbing = true
+    cancelDetail()
+    if (playing) setPlaying(false)
+  })
   scrub.addEventListener('input', () => {
-    setPlaying(false)
-    scrubTarget = Number(scrub.value)
-    if (scrubRaf) return
-    scrubRaf = requestAnimationFrame(() => {
-      scrubRaf = 0
-      if (scrubTarget !== null) showFrame(scrubTarget)
-    })
+    if (playing) setPlaying(false)
+    showFrame(scrub.valueAsNumber)
   })
+  const settleScrub = () => {
+    if (!scrubbing) return
+    scrubbing = false
+    scheduleDetail()
+  }
+  scrub.addEventListener('change', settleScrub)
+  window.addEventListener('pointerup', settleScrub)
+  window.addEventListener('pointercancel', settleScrub)
+  window.addEventListener('blur', settleScrub)
   speedSel.addEventListener('change', () => playing && setPlaying(true))
-  opacity.addEventListener('input', () => {
-    if (map?.getLayer(FRAME_LAYER)) map.setPaintProperty(FRAME_LAYER, 'raster-opacity', Number(opacity.value))
-    if (map?.getLayer(PLACEHOLDER_LAYER)) map.setPaintProperty(PLACEHOLDER_LAYER, 'raster-opacity', Number(opacity.value))
-  })
+  opacity.addEventListener('input', () => radarLayer?.setOpacity(Number(opacity.value)))
   document.addEventListener('keydown', (e) => {
-    if ((e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type === 'text') return
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+    if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
     if (e.code === 'Space') {
       e.preventDefault()
       setPlaying(!playing)
@@ -785,38 +612,8 @@ async function init() {
     }
   })
 
-  // Preload progress for the whole-window warm (tile counts only;
-  // backend whole-frame warming has no progress channel). Also
-  // releases the deferred bulk whole-frame warm once the preload
-  // has landed — or, if it is taking a long time (cold cache),
-  // after WARM_DEFER_MS so placeholders still get filled.
   setInterval(() => {
-    const progress = prefetcher.preloadProgress()
-    // Only release the warm once a preload job for the current
-    // station has actually completed, or the fallback deadline
-    // passes. `!progress` is not “done”: it also means the preload
-    // never enqueued anything (e.g. it ran against a mid-flight
-    // viewport and was skipped), and firing the warm then put the
-    // bulk whole-frame renders on the backend at the same instant
-    // as the new station's first tiles.
-    // Release the warm only when a preload job for the current
-    // station has actually completed, or when no preload job ever
-    // started and the fallback deadline passes. A running preload
-    // (`progress !== null`) is never interrupted by the deadline:
-    // on a cold 24 h window it takes ~90 s, and firing the bulk
-    // whole-frame renders at 20 s put them on the backend at the
-    // same instant as the new station's still-cold tiles.
-    if (deferredWarm && ((progress !== null && progress.done >= progress.total) || (progress === null && Date.now() >= deferredWarm.deadline))) {
-      warmBackendFrames(deferredWarm.radarId)
-      deferredWarm = null
-    }
-    preloadStatus.textContent =
-      progress && progress.done < progress.total
-        ? `Preloading slideshow… ${Math.round((100 * progress.done) / progress.total)}% (${progress.done}/${progress.total} tiles)`
-        : ''
-  }, 300)
-  setInterval(() => {
-    if (document.hidden) return
+    if (document.hidden || scrubbing) return
     const id = radarSelect.value
     if (id) loadFrames(id)
   }, REFRESH_MS)

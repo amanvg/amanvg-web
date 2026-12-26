@@ -1,6 +1,6 @@
 # radar frontend
 
-MapLibre + OSM frontend for the `radard` backend (see `../docs/architecture.md`
+MapLibre + Esri frontend for the `radard` backend (see `../docs/architecture.md`
 and `../docs/api-contract.md`). Vanilla TypeScript + Vite — no framework, so
 the PWA / Tauri wrapper later can reuse it as-is.
 
@@ -8,7 +8,7 @@ the PWA / Tauri wrapper later can reuse it as-is.
 
 ```sh
 # terminal 1 — backend (from ../backend)
-cargo run -- serve --bind 127.0.0.1:8080
+cargo run --release -- serve --bind 127.0.0.1:8080
 
 # terminal 2 — frontend
 cd frontend
@@ -25,12 +25,14 @@ returned by `/api/frames` are rebased onto it.
 
 - Esri World Street Map basemap (light, key-less, with roads and
   place labels; CARTO now watermarks key-less tiles); a red site dot
-  with a dashed 240 km range ring marks the selected station; slippy tiles
-  from `/tiles/{product}/{radar}/{z}/{x}/{y}.png` (rendered natively per
-  tile, so zoom stays sharp); `/api/frames` gives the frame list and
-  exact bounds.
-- Time loop over the last 24 hours by default (~290 volumes; 1 h / 6 h / 24 h window selector, `?hours=` deep-link): play/pause, step, scrubber, speed,
-  auto-refresh every 2 min (keeps the selected UTC time if it still exists).
+  with a dashed 240 km range ring marks the selected station.
+- Play, pause, step or scrub up to 40 scans from the last 24 hours. The list
+  refreshes every 2 minutes and preserves the selected UTC time when possible.
+- The browser buffers one decoded 512px Web Mercator preview per scan (about
+  40 MiB for a full loop). During loading the counter is the requested frame;
+  the timestamp and “Showing” label identify the nearest available scan.
+  Once you stop, native `/tiles/{product}/{radar}/{z}/{x}/{y}.png` detail
+  replaces the preview without reloading tiles on every input event.
 - Radar picker from `/api/radars`, text search, and ◎ Nearest via geolocation
   (`/api/radars?lat=&lon=`). `?radar=KDDC` deep-links a site.
 - Reflectivity colorbar matching the backend's reflectivity palette
