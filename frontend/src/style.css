@@ -89,23 +89,30 @@ button:disabled { opacity: 0.5; cursor: wait; }
 }
 
 #player {
-  display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 1.25rem; flex-wrap: nowrap;
   padding: 0.6rem 0.75rem; background: #0f172a; color: #f8fafc;
 }
-.transport { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
-.transport label { display: flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; color: #cbd5e1; }
+.transport { display: flex; align-items: center; gap: 0.45rem; flex-wrap: nowrap; min-width: 0; }
+.transport label { display: flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; color: #cbd5e1; flex: none; }
 .transport select { padding: 0.25rem 0.4rem; }
-#scrub { width: min(38vw, 320px); accent-color: #38bdf8; }
-#frame-count { font-variant-numeric: tabular-nums; min-width: 3.5rem; }
-#time-label { font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+#scrub { width: min(38vw, 320px); accent-color: #38bdf8; flex: 1 1 6rem; min-width: 4rem; }
+#frame-count { font-variant-numeric: tabular-nums; min-width: 3.5rem; flex: none; }
+/* Reserved slot: the preload text appears/disappears without
+   reflowing (and wrapping) the footer. */
+#preload-status {
+  flex: 0 1 16rem; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+#time-label { font-variant-numeric: tabular-nums; font-size: 0.95rem; flex: none; white-space: nowrap; }
 
-#legend { margin-left: auto; width: min(42vw, 360px); }
+#legend { margin-left: auto; width: min(42vw, 360px); flex: none; }
 #colorbar { height: 12px; border-radius: 3px; border: 1px solid #334155; }
 #colorbar-ticks { position: relative; height: 1rem; font-size: 0.65rem; color: #94a3b8; }
 #colorbar-ticks span { position: absolute; transform: translateX(-50%); }
 .legend-label { font-size: 0.8rem; color: #cbd5e1; }
 
 @media (max-width: 640px) {
+  #player, .transport { flex-wrap: wrap; }
   #legend { width: 100%; margin-left: 0; }
   #time-label { width: 100%; order: -1; }
 }

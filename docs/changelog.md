@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+- The bottom bar no longer grows when the "Preloading slideshow…" message appears: the footer is a single non-wrapping row and the preload status gets a fixed-width slot that truncates with an ellipsis.
 - The basemap is now Esri World Street Map (light, key-less), like RadarScope's default: roads, town names, and state/country labels instead of the previous unlabelled dark gray tiles. The selected site gets a red dot with a dashed 240 km range ring drawn as DOM markers so it stays visible on top of the echo.
 - Radar search is now a dropdown that drops down from the input: focusing or typing shows matching stations (by site id or city/state), arrow keys and mouse hover highlight a row, Enter or click selects it and clears the query, and Escape or clicking away closes it. Replaces the old behavior that silently hid options in the adjacent station dropdown with no way to pick one.
 
