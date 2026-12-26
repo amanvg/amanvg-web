@@ -24,6 +24,23 @@ html, body, #app { height: 100%; margin: 0; }
 button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: wait; }
 
+/* Radar search combobox: suggestion list drops down from the input. */
+.search-box { position: relative; }
+.search-box input { width: 100%; }
+.suggestions {
+  position: absolute; top: calc(100% + 0.25rem); left: 0; right: 0; z-index: 10;
+  margin: 0; padding: 0.25rem; list-style: none;
+  max-height: 20rem; overflow-y: auto;
+  background: #1e293b; border: 1px solid #334155; border-radius: 0.4rem;
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.45);
+}
+.suggestions li {
+  padding: 0.35rem 0.55rem; border-radius: 0.3rem; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.suggestions li.active { background: #38bdf8; color: #0f172a; }
+.suggestions li.no-results { cursor: default; color: #94a3b8; }
+
 #map { flex: 1; min-height: 0; }
 
 /* On-map radar-station buttons (RadarScope-style): map-anchored pills

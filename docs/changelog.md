@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-26
+
+- Radar search is now a dropdown that drops down from the input: focusing or typing shows matching stations (by site id or city/state), arrow keys and mouse hover highlight a row, Enter or click selects it and clears the query, and Escape or clicking away closes it. Replaces the old behavior that silently hid options in the adjacent station dropdown with no way to pick one.
+
 ## 2026-12-25
 
 - Scrubbing through the 40-frame loop is less thrashy: the decoded-volume cache now holds 16 volumes instead of 6, so scrubbing back and forth across the loop stops re-decoding (~0.3 s each) volumes it just rendered; the render semaphore now scales up to 16 concurrent renders on many-core machines (was capped at 8); the whole-window preload uses 3 of the prefetcher's 4 slots when the near-frame queue is empty (was 2), finishing the cold preload faster without taking a connection from MapLibre's foreground tiles; and `showFrame` no longer fetches a whole-frame placeholder for frames whose viewport has no tiles.

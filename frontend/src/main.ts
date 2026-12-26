@@ -44,6 +44,8 @@ const mapEl = $('#map')
 const productSelect = $<HTMLSelectElement>('#product-select')
 const radarSelect = $<HTMLSelectElement>('#radar-select')
 const radarSearch = $<HTMLInputElement>('#radar-search')
+const radarSuggestions = $<HTMLUListElement>('#radar-suggestions')
+const searchBox = $('.search-box')
 const stationsBtn = $<HTMLButtonElement>('#toggle-stations')
 const locateBtn = $<HTMLButtonElement>('#locate')
 const playBtn = $<HTMLButtonElement>('#play')
@@ -532,6 +534,72 @@ function selectRadar(id: string, fly = true) {
   loadFrames(id)
 }
 
+// Radar search: a combobox whose suggestion list drops down from the
+// input. Filters by site id or city/state name; Enter, click, or
+// arrow keys + Enter pick a station; Escape / outside click closes.
+let suggestionMatches: Radar[] = []
+let suggestionActive = -1
+
+function closeRadarSuggestions() {
+  radarSuggestions.hidden = true
+  radarSuggestions.replaceChildren()
+  radarSearch.setAttribute('aria-expanded', 'false')
+  radarSearch.setAttribute('aria-activedescendant', '')
+  suggestionMatches = []
+  suggestionActive = -1
+}
+
+function highlightSuggestion(next: number) {
+  if (!suggestionMatches.length) return
+  suggestionActive = Math.max(0, Math.min(next, suggestionMatches.length - 1))
+  const items = radarSuggestions.children
+  for (let i = 0; i < items.length; i++) {
+    const li = items[i] as HTMLLIElement
+    const active = i === suggestionActive
+    li.classList.toggle('active', active)
+    li.setAttribute('aria-selected', String(active))
+  }
+  const activeEl = items[suggestionActive] as HTMLElement | undefined
+  if (activeEl) {
+    radarSearch.setAttribute('aria-activedescendant', activeEl.id)
+    activeEl.scrollIntoView({ block: 'nearest' })
+  }
+}
+
+function openRadarSuggestions() {
+  const q = radarSearch.value.trim().toUpperCase()
+  suggestionMatches = radars.filter(
+    (r) => !q || r.id.includes(q) || r.name.toUpperCase().includes(q),
+  )
+  radarSuggestions.replaceChildren()
+  if (!suggestionMatches.length) {
+    const li = document.createElement('li')
+    li.className = 'no-results'
+    li.textContent = 'No radars match'
+    radarSuggestions.append(li)
+  }
+  for (const r of suggestionMatches) {
+    const li = document.createElement('li')
+    li.id = `suggestion-${r.id}`
+    li.role = 'option'
+    li.setAttribute('aria-selected', 'false')
+    li.textContent = `${r.id} — ${r.name}`
+    li.addEventListener('click', () => chooseSuggestion(r.id))
+    li.addEventListener('mouseenter', () => highlightSuggestion(suggestionMatches.indexOf(r)))
+    radarSuggestions.append(li)
+  }
+  radarSuggestions.hidden = false
+  radarSearch.setAttribute('aria-expanded', 'true')
+  highlightSuggestion(0)
+}
+
+function chooseSuggestion(id: string) {
+  radarSearch.value = ''
+  closeRadarSuggestions()
+  radarSearch.blur()
+  selectRadar(id)
+}
+
 async function init() {
   productSelect.value = product
   renderLegend(product)
@@ -589,12 +657,26 @@ async function init() {
     currentTiles = null // force a fresh tile template for the new product
     if (radarSelect.value) loadFrames(radarSelect.value)
   })
-  radarSearch.addEventListener('input', () => {
-    const q = radarSearch.value.trim().toUpperCase()
-    for (const opt of radarSelect.options) {
-      const r = radars.find((x) => x.id === opt.value)
-      opt.hidden = !!q && !opt.value.includes(q) && !(r?.name.toUpperCase().includes(q) ?? false)
+  radarSearch.addEventListener('focus', openRadarSuggestions)
+  radarSearch.addEventListener('input', openRadarSuggestions)
+  radarSearch.addEventListener('keydown', (e) => {
+    if (radarSuggestions.hidden) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      highlightSuggestion(suggestionActive + 1)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      highlightSuggestion(suggestionActive - 1)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      const pick = suggestionMatches[suggestionActive]
+      if (pick) chooseSuggestion(pick.id)
+    } else if (e.key === 'Escape') {
+      closeRadarSuggestions()
     }
+  })
+  document.addEventListener('pointerdown', (e) => {
+    if (!searchBox.contains(e.target as Node)) closeRadarSuggestions()
   })
   stationsBtn.addEventListener('click', () => {
     stationsVisible = !stationsVisible
