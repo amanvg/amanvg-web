@@ -25,6 +25,25 @@ button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: wait; }
 
 /* Radar search combobox: suggestion list drops down from the input. */
+.site-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e11d48;
+  border: 2px solid #1e293b;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+
+.range-ring {
+  pointer-events: none;
+}
+
+.range-ring svg {
+  display: block;
+  overflow: visible;
+}
+
 .search-box { position: relative; }
 .search-box input { width: 100%; }
 .suggestions {

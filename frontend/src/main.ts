@@ -1,5 +1,4 @@
 import * as maplibregl from 'maplibre-gl'
-import type { FeatureCollection } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './style.css'
 import { listFrames, listRadars, nearestRadar, type Frame, type Radar } from './api'
@@ -14,8 +13,6 @@ const FRAME_LAYER = 'radar-frame-layer'
 // they arrive; removed with the frame layer on a station change.
 const PLACEHOLDER_SOURCE = 'radar-placeholder'
 const PLACEHOLDER_LAYER = 'radar-placeholder-layer'
-const MARKER_SOURCE = 'radar-site'
-const MARKER_LAYER = 'radar-site-marker'
 const REFRESH_MS = 120_000
 const SPEEDS: Record<string, number> = { '0.5': 2400, '1': 1200, '2': 600, '4': 300, '8': 150, '16': 75 } // ms per frame
 // Frames warmed in the direction of travel (nearest first). At 4x
@@ -203,19 +200,20 @@ function cancelOtherWarms(radarId: string) {
   void fetch(`${base}/api/warm/cancel?radar=${encodeURIComponent(radarId)}`).catch(() => {})
 }
 
-/// The one and only basemap: Esri World Dark Gray (free, key-less).
-/// Radar colors read far better on near-black land, and there is no
-/// light mode. CARTO's basemaps.cartocdn.com used to be key-less but
-/// now serves dimmed "API KEY REQUIRED" watermark tiles without a
-/// key, so don't use it. Note Esri's tile order is {z}/{y}/{x},
-/// not XYZ's {z}/{x}/{y}.
+/// The one and only basemap: Esri World Street Map (free, key-less).
+/// Light like RadarScope's default: roads, town names, state/country
+/// labels — the radar echo stays visible because radar tiles are
+/// opaque-ish and saturated, not because the land is dark. CARTO's
+/// basemaps.cartocdn.com used to be key-less but now serves dimmed
+/// "API KEY REQUIRED" watermark tiles without a key, so don't use it.
+/// Note Esri's tile order is {z}/{y}/{x}, not XYZ's {z}/{x}/{y}.
 function basemapStyle(): maplibregl.StyleSpecification {
   return {
     version: 8,
     sources: {
       basemap: {
         type: 'raster',
-        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256,
         attribution: 'Tiles © Esri — Source: Esri, HERE, Garmin, FAO, NOAA, USGS, NGA, CartoDB',
         maxzoom: 19,
@@ -230,7 +228,7 @@ function basemapStyle(): maplibregl.StyleSpecification {
 function restoreOverlays() {
   if (!map) return
   const radar = radars.find((r) => r.id === radarSelect.value) ?? radars[0]
-  if (radar) setRadarMarker(radar)
+  if (radar) setSiteOverlay(radar)
   if (frames.length) {
     currentTiles = null
     showFrame(index)
@@ -283,34 +281,59 @@ function setStatus(msg: string | null, retry = false) {
   retryBtn.hidden = !msg || !retry || !retryLoad
 }
 
-function setRadarMarker(radar: Radar) {
+let siteDotMarker: maplibregl.Marker | null = null
+let rangeRingMarker: maplibregl.Marker | null = null
+let rangeRingSvg: SVGSVGElement | null = null
+let rangeRingCircle: SVGCircleElement | null = null
+let ringRadar: Radar | null = null
+
+/// Red dot + dashed 240 km range ring for the selected site, as DOM
+/// markers so they always paint above the radar raster (GeoJSON
+/// layers kept ending up underneath the echo at the site).
+function setSiteOverlay(radar: Radar) {
   if (!map) return
-  const data: FeatureCollection = {
-    type: 'FeatureCollection',
-    features: [
-      {
-        type: 'Feature',
-        properties: {},
-        geometry: { type: 'Point', coordinates: [radar.lon, radar.lat] },
-      },
-    ],
-  }
-  if (map.getSource(MARKER_SOURCE)) {
-    ;(map.getSource(MARKER_SOURCE) as maplibregl.GeoJSONSource).setData(data)
+  ringRadar = radar
+  if (!siteDotMarker) {
+    const dot = document.createElement('div')
+    dot.className = 'site-dot'
+    siteDotMarker = new maplibregl.Marker({ element: dot, anchor: 'center' })
+      .setLngLat([radar.lon, radar.lat]).addTo(map)
   } else {
-    map.addSource(MARKER_SOURCE, { type: 'geojson', data })
-    map.addLayer({
-      id: MARKER_LAYER,
-      type: 'circle',
-      source: MARKER_SOURCE,
-      paint: {
-        'circle-radius': 7,
-        'circle-color': '#e11d48',
-        'circle-stroke-color': '#fff',
-        'circle-stroke-width': 2,
-      },
-    })
+    siteDotMarker.setLngLat([radar.lon, radar.lat])
   }
+  if (!rangeRingMarker) {
+    const el = document.createElement('div')
+    el.className = 'range-ring'
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+    circle.setAttribute('fill', 'none')
+    circle.setAttribute('stroke', '#475569')
+    circle.setAttribute('stroke-width', '2')
+    circle.setAttribute('stroke-dasharray', '6 6')
+    circle.setAttribute('opacity', '0.9')
+    svg.append(circle)
+    el.append(svg)
+    rangeRingSvg = svg
+    rangeRingCircle = circle
+    rangeRingMarker = new maplibregl.Marker({ element: el, anchor: 'center' })
+      .setLngLat([radar.lon, radar.lat]).addTo(map)
+  } else {
+    rangeRingMarker.setLngLat([radar.lon, radar.lat])
+  }
+  updateRangeRingSize()
+}
+
+/// Resize the SVG ring to 240 km in screen pixels for the current
+/// zoom (called on station change and every map move/zoom).
+function updateRangeRingSize() {
+  if (!map || !ringRadar || !rangeRingSvg || !rangeRingCircle) return
+  const p0 = map.project([ringRadar.lon, ringRadar.lat])
+  const p1 = map.project([ringRadar.lon, ringRadar.lat + 240 / 111.32])
+  const r = Math.max(1, Math.round(Math.abs(p1.y - p0.y)))
+  rangeRingSvg.setAttribute('width', String(r * 2))
+  rangeRingSvg.setAttribute('height', String(r * 2))
+  rangeRingSvg.setAttribute('viewBox', `${-r} ${-r} ${r * 2} ${r * 2}`)
+  rangeRingCircle.setAttribute('r', String(r))
 }
 
 function showFrame(i: number, announce = true) {
@@ -525,7 +548,7 @@ function selectRadar(id: string, fly = true) {
   params.set('radar', id)
   history.replaceState(null, '', `${location.pathname}?${params}`)
   if (fly && map) map.flyTo({ center: [radar.lon, radar.lat], zoom: 6, essential: true })
-  setRadarMarker(radar)
+  setSiteOverlay(radar)
   updateStationButtonsActive()
   // Stop the previous station's bulk warm before its frames are
   // even requested; it would otherwise keep rendering while this
@@ -628,6 +651,8 @@ async function init() {
   })
   map.addControl(new maplibregl.NavigationControl(), 'top-right')
   map.addControl(new maplibregl.ScaleControl(), 'bottom-right')
+  // The range-ring SVG is sized in screen pixels; keep it tracking zoom.
+  map.on('move', updateRangeRingSize)
   // Station buttons are viewport-culled; re-derive them as the view pans/zooms.
   map.on('moveend', () => {
     if (stationsVisible) refreshStationButtons()

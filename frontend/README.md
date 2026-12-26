@@ -23,8 +23,9 @@ returned by `/api/frames` are rebased onto it.
 
 ## What it does (MVP, `docs/mvp-scope.md`)
 
-- Dark Esri World Dark Gray basemap only (key-less; CARTO now
-  watermarks key-less tiles — no light mode); slippy tiles
+- Esri World Street Map basemap (light, key-less, with roads and
+  place labels; CARTO now watermarks key-less tiles); a red site dot
+  with a dashed 240 km range ring marks the selected station; slippy tiles
   from `/tiles/{product}/{radar}/{z}/{x}/{y}.png` (rendered natively per
   tile, so zoom stays sharp); `/api/frames` gives the frame list and
   exact bounds.
