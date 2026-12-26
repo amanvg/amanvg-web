@@ -84,26 +84,34 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
 
 #status {
+  display: flex; align-items: center; gap: 0.75rem; min-height: 2.35rem;
   padding: 0.5rem 0.75rem; background: #451a03; color: #fde68a;
   border-bottom: 1px solid #92400e; font-size: 0.9rem;
 }
+/* Reserve the row's height while empty so showing/hiding a message
+   never pushes the player bar up or down. */
+#status.empty { visibility: hidden; }
 
 #player {
   display: flex; align-items: center; gap: 1.25rem; flex-wrap: nowrap;
   padding: 0.6rem 0.75rem; background: #0f172a; color: #f8fafc;
 }
-.transport { display: flex; align-items: center; gap: 0.45rem; flex-wrap: nowrap; min-width: 0; }
+.transport { display: flex; align-items: center; gap: 0.45rem; flex-wrap: nowrap; flex: 1 1 auto; min-width: 0; }
+/* Fixed-width transport buttons: the Play/Pause label changes length,
+   and a resizing button would shift the scrub and everything after it. */
+#prev, #next { flex: none; min-width: 2.1rem; }
+#play { flex: none; min-width: 6.25rem; text-align: center; }
 .transport label { display: flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; color: #cbd5e1; flex: none; }
 .transport select { padding: 0.25rem 0.4rem; }
 #scrub { width: min(38vw, 320px); accent-color: #38bdf8; flex: 1 1 6rem; min-width: 4rem; }
 #frame-count { font-variant-numeric: tabular-nums; min-width: 3.5rem; flex: none; }
-/* Reserved slot: the preload text appears/disappears without
-   reflowing (and wrapping) the footer. */
+/* Content-sized, capped at 16rem: empty means zero width, and
+   preload text takes space from the flexible scrubber only. */
 #preload-status {
-  flex: 0 1 16rem; min-width: 0; overflow: hidden;
+  flex: 0 1 auto; max-width: 16rem; min-width: 0; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-#time-label { font-variant-numeric: tabular-nums; font-size: 0.95rem; flex: none; white-space: nowrap; }
+#time-label { font-variant-numeric: tabular-nums; font-size: 0.95rem; flex: 0 0 auto; min-width: 27rem; white-space: nowrap; }
 
 #legend { margin-left: auto; width: min(42vw, 360px); flex: none; }
 #colorbar { height: 12px; border-radius: 3px; border: 1px solid #334155; }
@@ -113,6 +121,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 
 @media (max-width: 640px) {
   #player, .transport { flex-wrap: wrap; }
+  #preload-status, #time-label { flex-basis: auto; min-width: 0; }
   #legend { width: 100%; margin-left: 0; }
   #time-label { width: 100%; order: -1; }
 }

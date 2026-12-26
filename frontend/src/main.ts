@@ -276,7 +276,8 @@ function updateStationButtonsActive() {
 let retryLoad: (() => void) | null = null
 function setStatus(msg: string | null, retry = false) {
   if (!msg) retryLoad = null
-  statusEl.hidden = !msg
+  // `empty` hides the content but keeps the row's height reserved.
+  statusEl.classList.toggle('empty', !msg)
   if (msg) statusText.textContent = msg
   retryBtn.hidden = !msg || !retry || !retryLoad
 }
@@ -463,6 +464,10 @@ function setPlaying(value: boolean) {
 // label (the KOKX -> KDIX bug), so `onStart` clears immediately;
 // a refresh of the same key keeps its frames until fresh ones arrive.
 let displayedKey: string | null = null
+// Whether playback was running when the current load started, so a
+// station switch can resume it instead of always pausing. Read in
+// onSuccess, after clearDisplayedFrames() has stopped the timer.
+let resumePlaying = false
 
 function clearDisplayedFrames() {
   if (map?.getLayer(PLACEHOLDER_LAYER)) map.removeLayer(PLACEHOLDER_LAYER)
@@ -495,6 +500,7 @@ const frameLoader = new FrameLoader<Frame[]>(
   {
     onStart: (key) => {
       const radarId = key.split('|')[0]
+      resumePlaying = playing
       if (key !== displayedKey) clearDisplayedFrames()
       setStatus(`Loading frames for ${radarId}…`)
     },
@@ -504,7 +510,8 @@ const frameLoader = new FrameLoader<Frame[]>(
         handleFrameLoadError(key, new Error('no volumes returned'))
         return
       }
-      const wasPlaying = playing
+      const wasPlaying = resumePlaying
+      resumePlaying = false
       // Capture the current timestamp before replacing `frames`, so a
       // refresh of the same key keeps the same volume selected. After
       // a station change `frames` was cleared, so this picks latest.
@@ -531,6 +538,7 @@ const frameLoader = new FrameLoader<Frame[]>(
 
 function handleFrameLoadError(key: string, err: Error) {
   const radarId = key.split('|')[0]
+  resumePlaying = false
   retryLoad = () => { void frameLoader.load(key) }
   setStatus(`Couldn't load frames for ${radarId}: ${err.message} — showing nothing rather than stale data.`, true)
   setPlaying(false)
