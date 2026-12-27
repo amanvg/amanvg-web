@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-26T09:36:43.099Z",
+ "generatedAt": "2026-12-27T11:58:43.802Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -755,12 +755,12 @@
        {
         "name": "otLosses",
         "abbreviation": "OTL",
-        "displayValue": "9"
+        "displayValue": "10"
        },
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "9"
+        "displayValue": "8"
        },
        {
         "name": "losses",
@@ -770,7 +770,7 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "49"
+        "displayValue": "50"
        },
        {
         "name": "wins",
@@ -780,7 +780,7 @@
        {
         "name": "overtimeLosses",
         "abbreviation": "OTL",
-        "displayValue": "9"
+        "displayValue": "10"
        }
       ]
      },
@@ -799,7 +799,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "17"
+        "displayValue": "15"
        },
        {
         "name": "losses",
@@ -809,12 +809,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "41"
+        "displayValue": "43"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "19"
+        "displayValue": "20"
        },
        {
         "name": "overtimeLosses",
@@ -916,7 +916,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "25"
+        "displayValue": "23"
        },
        {
         "name": "losses",
@@ -926,12 +926,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "33"
+        "displayValue": "35"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "15"
+        "displayValue": "16"
        },
        {
         "name": "overtimeLosses",
@@ -955,7 +955,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "26"
+        "displayValue": "24"
        },
        {
         "name": "losses",
@@ -965,12 +965,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "32"
+        "displayValue": "34"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "14"
+        "displayValue": "15"
        },
        {
         "name": "overtimeLosses",
@@ -999,7 +999,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "29"
+        "displayValue": "30"
        },
        {
         "name": "points",
