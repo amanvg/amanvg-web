@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-27T11:58:43.802Z",
+ "generatedAt": "2026-12-27T22:04:23.177Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -235,12 +235,12 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "9"
+        "displayValue": "9.5"
        },
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "10"
+        "displayValue": "11"
        },
        {
         "name": "ties",
@@ -250,7 +250,7 @@
        {
         "name": "winPercent",
         "abbreviation": "PCT",
-        "displayValue": ".286"
+        "displayValue": ".267"
        },
        {
         "name": "wins",
