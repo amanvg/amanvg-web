@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-27T22:14:58Z",
+ "generatedAt": "2026-12-28T06:26:31Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.23",
  "kevCount": 1867,
@@ -380,28 +380,6 @@
    "cwe": "Improper Verification of Cryptographic Signature"
   },
   {
-   "id": "CVE-2026-120705",
-   "vendor": "OSGeo",
-   "product": "GeoServer",
-   "name": "OSGeo GeoServer XML Injection Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-27",
-    "due": "2026-11-30",
-    "ransomware": false
-   },
-   "epss": 0.718,
-   "percentile": 0.994,
-   "cvss": 8.6,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "partial",
-   "cweId": "CWE-91",
-   "cwe": "XML Injection"
-  },
-  {
    "id": "CVE-2026-123903",
    "vendor": "Broadcom",
    "product": "VMware vCenter Server",
@@ -468,28 +446,6 @@
    "cwe": "Improper neutralization of special elements used in an OS command ('OS Command Injection')"
   },
   {
-   "id": "CVE-2026-129243",
-   "vendor": "OSGeo",
-   "product": "GeoServer",
-   "name": "OSGeo GeoServer Incorrect Authorization Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-27",
-    "due": "2026-11-30",
-    "ransomware": false
-   },
-   "epss": 0.396,
-   "percentile": 0.987,
-   "cvss": 8.8,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:H/VA:L/SC:N/SI:N/SA:N",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "partial",
-   "cweId": "CWE-863",
-   "cwe": "Incorrect Authorization"
-  },
-  {
    "id": "CVE-2026-131524",
    "vendor": "Cisco",
    "product": "Secure Firewall Adaptive Security Appliance (ASA) Software and Secure Firewall Threat Defense (FTD) Software",
@@ -554,28 +510,6 @@
    "impact": "total",
    "cweId": "CWE-184",
    "cwe": "Incomplete list of disallowed inputs"
-  },
-  {
-   "id": "CVE-2026-136716",
-   "vendor": "Drupal",
-   "product": "Core",
-   "name": "Drupal Core Improper Check for Unusual or Exceptional Conditions Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-27",
-    "due": "2026-11-30",
-    "ransomware": false
-   },
-   "epss": 0.651,
-   "percentile": 0.993,
-   "cvss": 9.8,
-   "cvssVersion": "3.1",
-   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-754",
-   "cwe": "Improper Check for Unusual or Exceptional Conditions"
   },
   {
    "id": "CVE-2026-136858",
@@ -1442,6 +1376,24 @@
    "cwe": "Improper Control of Generation of Code ('Code Injection')"
   },
   {
+   "id": "CVE-2026-120705",
+   "vendor": "geoserver",
+   "product": "geoserver",
+   "name": "GeoServer: Unauthenticated WFS GetFeatureById XML injection",
+   "published": "2026-11-30",
+   "kev": null,
+   "epss": 0.718,
+   "percentile": 0.994,
+   "cvss": 8.6,
+   "cvssVersion": "3.1",
+   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N",
+   "exploitation": "active",
+   "automatable": "yes",
+   "impact": "partial",
+   "cweId": "CWE-91",
+   "cwe": "XML Injection"
+  },
+  {
    "id": "CVE-2026-121827",
    "vendor": "Zohocorp",
    "product": "Applications Manager",
@@ -1494,6 +1446,24 @@
    "impact": "total",
    "cweId": "CWE-284",
    "cwe": "Improper Access Control"
+  },
+  {
+   "id": "CVE-2026-129243",
+   "vendor": "geoserver",
+   "product": "geoserver",
+   "name": "GeoServer: Service security rules bypassed with a prefixed service name such as x/WFS",
+   "published": "2026-11-30",
+   "kev": null,
+   "epss": 0.396,
+   "percentile": 0.987,
+   "cvss": 8.8,
+   "cvssVersion": "4.0",
+   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:H/VA:L/SC:N/SI:N/SA:N",
+   "exploitation": "active",
+   "automatable": "yes",
+   "impact": "partial",
+   "cweId": "CWE-863",
+   "cwe": "Incorrect Authorization"
   },
   {
    "id": "CVE-2026-129245",
@@ -1620,24 +1590,6 @@
    "impact": "total",
    "cweId": "CWE-502",
    "cwe": "Deserialization of Untrusted Data"
-  },
-  {
-   "id": "CVE-2026-138004",
-   "vendor": "TRENDnet",
-   "product": "TEW-751DR",
-   "name": "TRENDnet TEW-751DR/TEW-733GR UPnP Igd Control Endpoint soap.cgi soapcgi_main os command injection",
-   "published": "2026-11-27",
-   "kev": null,
-   "epss": 0.026,
-   "percentile": 0.861,
-   "cvss": 10.0,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
-   "exploitation": "poc",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-78",
-   "cwe": "OS Command Injection"
   },
   {
    "id": "CVE-2026-138005",
