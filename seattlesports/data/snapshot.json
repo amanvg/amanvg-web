@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-27T22:04:23.177Z",
+ "generatedAt": "2026-12-28T02:18:01.973Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -98,7 +98,7 @@
       {
        "name": "gamesBehind",
        "abbreviation": "GB",
-       "displayValue": "3.5"
+       "displayValue": "3"
       },
       {
        "name": "losses",
@@ -138,7 +138,7 @@
        {
         "name": "losses",
         "abbreviation": "L",
-        "displayValue": "1"
+        "displayValue": "2"
        },
        {
         "name": "ties",
@@ -148,7 +148,7 @@
        {
         "name": "winPercent",
         "abbreviation": "PCT",
-        "displayValue": ".929"
+        "displayValue": ".867"
        },
        {
         "name": "wins",
@@ -167,7 +167,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "3.5"
+        "displayValue": "3"
        },
        {
         "name": "losses",
@@ -201,7 +201,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "5.5"
+        "displayValue": "5"
        },
        {
         "name": "losses",
@@ -235,7 +235,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "9.5"
+        "displayValue": "9"
        },
        {
         "name": "losses",
@@ -681,7 +681,7 @@
       {
        "name": "gamesBehind",
        "abbreviation": "GB",
-       "displayValue": "21"
+       "displayValue": "23"
       },
       {
        "name": "losses",
@@ -731,12 +731,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "58"
+        "displayValue": "60"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "27"
+        "displayValue": "28"
        },
        {
         "name": "overtimeLosses",
@@ -760,7 +760,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "8"
+        "displayValue": "10"
        },
        {
         "name": "losses",
@@ -799,7 +799,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "15"
+        "displayValue": "17"
        },
        {
         "name": "losses",
@@ -838,7 +838,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "19"
+        "displayValue": "21"
        },
        {
         "name": "losses",
@@ -877,7 +877,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "21"
+        "displayValue": "23"
        },
        {
         "name": "losses",
@@ -916,7 +916,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "23"
+        "displayValue": "25"
        },
        {
         "name": "losses",
@@ -955,7 +955,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "24"
+        "displayValue": "26"
        },
        {
         "name": "losses",
@@ -994,7 +994,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "40"
+        "displayValue": "42"
        },
        {
         "name": "losses",
