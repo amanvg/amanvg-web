@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-30T19:29:25Z",
+ "generatedAt": "2026-12-31T06:17:44Z",
  "windowDays": 30,
  "kevCatalogVersion": "2026.12.30",
  "kevCount": 1882,
@@ -466,28 +466,6 @@
    "impact": "total",
    "cweId": "CWE-287",
    "cwe": "Improper Authentication"
-  },
-  {
-   "id": "CVE-2026-125160",
-   "vendor": "TYPO3",
-   "product": "TYPO3 CMS",
-   "name": "TYPO3 CMS Information Disclosure Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-30",
-    "due": "2026-12-14",
-    "ransomware": false
-   },
-   "epss": 0.009,
-   "percentile": 0.62,
-   "cvss": 6.3,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N/E:A",
-   "exploitation": "active",
-   "automatable": "no",
-   "impact": "partial",
-   "cweId": "CWE-209",
-   "cwe": "Generation of Error Message Containing Sensitive Information"
   },
   {
    "id": "CVE-2026-125615",
@@ -1546,28 +1524,6 @@
    "cwe": "Authentication Bypass Using an Alternate Path or Channel"
   },
   {
-   "id": "CVE-2026-61500",
-   "vendor": "Rejetto",
-   "product": "HTTP File Server (HFS)",
-   "name": "Rejetto HTTP File Server (HFS) Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG) Vulnerability",
-   "published": null,
-   "kev": {
-    "added": "2026-11-30",
-    "due": "2026-12-03",
-    "ransomware": false
-   },
-   "epss": 0.643,
-   "percentile": 0.993,
-   "cvss": 9.3,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
-   "exploitation": "active",
-   "automatable": "yes",
-   "impact": "total",
-   "cweId": "CWE-338",
-   "cwe": "Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
-  },
-  {
    "id": "CVE-2026-86934",
    "vendor": "Claris",
    "product": "FileMaker Server",
@@ -1884,24 +1840,6 @@
    "impact": "total",
    "cweId": "CWE-502",
    "cwe": "Deserialization of Untrusted Data"
-  },
-  {
-   "id": "CVE-2026-140040",
-   "vendor": "WAVLINK",
-   "product": "WL-WN530BE1-A",
-   "name": "WAVLINK WL-WN530BE1-A ioos protocol.csp port_forward os command injection",
-   "published": "2026-12-01",
-   "kev": null,
-   "epss": 0.023,
-   "percentile": 0.842,
-   "cvss": 9.4,
-   "cvssVersion": "4.0",
-   "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P",
-   "exploitation": "poc",
-   "automatable": "no",
-   "impact": "total",
-   "cweId": "CWE-78",
-   "cwe": "OS Command Injection"
   },
   {
    "id": "CVE-2026-140348",
