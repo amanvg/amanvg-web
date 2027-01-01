@@ -1,5 +1,5 @@
 {
- "generatedAt": "2027-01-01T00:09:35.767Z",
+ "generatedAt": "2027-01-01T07:29:45.428Z",
  "teams": {
   "Seahawks": {
    "id": "26",
@@ -955,7 +955,7 @@
        {
         "name": "gamesBehind",
         "abbreviation": "GB",
-        "displayValue": "26"
+        "displayValue": "24"
        },
        {
         "name": "losses",
@@ -965,12 +965,12 @@
        {
         "name": "points",
         "abbreviation": "PTS",
-        "displayValue": "36"
+        "displayValue": "38"
        },
        {
         "name": "wins",
         "abbreviation": "W",
-        "displayValue": "16"
+        "displayValue": "17"
        },
        {
         "name": "overtimeLosses",
