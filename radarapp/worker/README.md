@@ -19,4 +19,6 @@ for the public read-only API and exposes `X-Radar-Bounds` for image overlays.
 
 The upstream services are Iowa State University's public NEXRAD/RIDGE archive
 and WMS/tile services, derived from NOAA/NWS Level III data. Upstream GETs are
-cached by the Worker; failed tile requests become transparent tiles.
+cached by the Worker; failed tile requests become transparent tiles. Reflectivity
+PNGs are decoded at the Worker boundary, and colors below 20 dBZ have their alpha
+halved to match the frontend colorbar.

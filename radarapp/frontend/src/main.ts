@@ -108,7 +108,9 @@ const stationMarkers = new Map<string, maplibregl.Marker>()
 /// Slippy-tile template for `frame` (product + radar + time are baked
 /// in; MapLibre substitutes {z}/{x}/{y}).
 function tileTemplate(frame: Frame): string {
-  const params = new URLSearchParams({ time: frame.time })
+  // Keep this in sync with the Worker's IMAGE_RENDER_VERSION so old immutable
+  // map tiles are not reused after the reflectivity alpha adjustment.
+  const params = new URLSearchParams({ time: frame.time, render: 'half-v1' })
   if (frame.sourceProduct) params.set('sourceProduct', frame.sourceProduct)
   return `${API_BASE}/tiles/${frame.product}/${frame.radar}/{z}/{x}/{y}.png?${params}`
 }

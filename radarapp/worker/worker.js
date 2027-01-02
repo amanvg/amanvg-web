@@ -2,12 +2,16 @@
 // The frontend uses the same API shape as radard; this Worker supplies
 // station metadata, archived frame listings, WMS previews, and map tiles.
 
+import { decode, encode } from 'fast-png'
+import { halveLowReflectivityAlpha } from './reflectivity.js'
+
 const IEM_ORIGIN = 'https://mesonet.agron.iastate.edu'
 const USER_AGENT = 'amanvg-radar/1.0'
 const UPSTREAM_TIMEOUT_MS = 20_000
 const REGISTRY_TTL_SECONDS = 300
 const FRAME_LIST_TTL_SECONDS = 60
 const IMAGE_TTL_SECONDS = 86_400
+const IMAGE_RENDER_VERSION = 'half-v1'
 
 const PRODUCTS = {
   reflectivity: ['N0B', 'N0R', 'N0Q'],
@@ -67,6 +71,26 @@ function isPng(response) {
 
 function isJson(response) {
   return response.ok && (response.headers.get('content-type') || '').includes('application/json')
+}
+
+// IEM supplies PNG colors rather than dBZ values. Adjust the upstream image
+// here as well as in the Rust renderer so production maps match the legend.
+export async function applyReflectivityOpacity(response, product) {
+  if (product !== 'reflectivity' || !isPng(response)) return response
+  try {
+    const image = decode(new Uint8Array(await response.clone().arrayBuffer()))
+    if (!halveLowReflectivityAlpha(image)) return response
+    const headers = new Headers(response.headers)
+    for (const name of ['content-length', 'content-encoding']) headers.delete(name)
+    return new Response(encode(image), {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  } catch {
+    // An unexpected upstream PNG should still be displayed unchanged.
+    return response
+  }
 }
 
 /**
@@ -333,7 +357,7 @@ async function getFrames(url) {
   const bounds = boundsForRadar(radar)
   return scans.map((date) => {
     const time = frameTime(date)
-    const params = new URLSearchParams({ product, radar: radar.id, time, sourceProduct })
+    const params = new URLSearchParams({ product, radar: radar.id, time, sourceProduct, render: IMAGE_RENDER_VERSION })
     return {
       time,
       url: `/api/frame.png?${params}`,
@@ -393,6 +417,7 @@ async function framePng(url) {
   if (!isPng(upstream)) {
     return transparentImage({ 'X-Radar-Bounds': JSON.stringify(bounds) })
   }
+  upstream = await applyReflectivityOpacity(upstream, product)
   return proxyResponse(upstream, {
     'X-Radar-Bounds': JSON.stringify(bounds),
     'Cache-Control': 'public, max-age=31536000, immutable',
@@ -417,7 +442,8 @@ async function tilePng(url, match) {
   // IEM returns 422 for tiles outside a sweep; MapLibre should receive a
   // transparent tile rather than a console error on every pan.
   if (!isPng(upstream)) return transparentTile()
-  return proxyResponse(upstream, { 'Cache-Control': 'public, max-age=31536000, immutable' })
+  const adjusted = await applyReflectivityOpacity(upstream, product)
+  return proxyResponse(adjusted, { 'Cache-Control': 'public, max-age=31536000, immutable' })
 }
 
 async function warmFrames(url, context) {
