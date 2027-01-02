@@ -55,6 +55,7 @@ function renderLegend(product: ProductId) {
   colorbar.style.background = scaleGradient(scale)
   colorbarTicks.replaceChildren()
   for (const level of scale.levels) {
+    if (scale.tickStep !== undefined && Math.abs(level.value % scale.tickStep) > 1e-6) continue
     const tick = document.createElement('span')
     tick.textContent = String(level.value)
     tick.style.left = `${scalePosition(scale, level.value)}%`

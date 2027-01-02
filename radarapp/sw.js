@@ -11,7 +11,7 @@
  *
  * Bump CACHE_VERSION to drop the old shell on deploy.
  */
-const CACHE_VERSION = 'radar-shell-v6'
+const CACHE_VERSION = 'radar-shell-v7'
 const SHELL_CACHE = `${CACHE_VERSION}-shell`
 const DATA_CACHE = `${CACHE_VERSION}-data`
 

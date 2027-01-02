@@ -53,43 +53,270 @@ pub struct Frame {
     pub height: u32,
 }
 
-/// Reflectivity palette (dBZ → hex): dark teal for light rain through
-/// teal-green and green, yellow, orange and red to magenta and white
-/// for extreme values. This is the single source of truth for
-/// reflectivity color — `frontend/src/colorbar.ts` is regenerated
-/// from [`reflectivity_scale`] and must stay in sync.
+/// RadarScope Standard (Low-Filter) reflectivity palette (dBZ → hex).
 ///
-/// Thresholds are 5 dBZ steps; a value takes the color of the highest
-/// level at or below it. Hex values are 8-digit `#RRGGBBAA` so the
-/// frontend's hex strings match the rendered bytes exactly.
+/// This mirrors the bundled `DR-LowFilter.pal` resource: 254 solid-color
+/// entries at 0.5 dBZ intervals from -32 through 94.5 dBZ. Each value takes
+/// the color of the highest level at or below it. Hex values are 8-digit
+/// `#RRGGBBAA` so the frontend's hex strings match the rendered bytes exactly.
 ///
-/// The low end is deliberately dark teal/grey-green, not the NWS
-/// bright cyan/blue at 5–15 dBZ: over the dark basemap the blue
-/// washed out and read as snow/ice instead of rain. The alpha ramp
-/// keeps the shape of RadarScope's `BR.pal` (transparent below 5 dBZ,
-/// full opacity at 20+), but with a higher floor (5 dBZ → 127,
-/// 10 → 170, 15 → 217): the original 51/102 multiplied by the
-/// layer's 0.85 `raster-opacity` left light rain almost invisible.
-/// The ramp stays baked in (rather than decoupling it from the
-/// opacity slider) so every consumer of the tiles sees the same
-/// low-end visibility; the slider still scales the whole layer.
+/// The low end is transparent through 0 dBZ and ramps to full opacity at
+/// 18 dBZ, matching RadarScope's low-filter behavior.
 pub const REFLECTIVITY_PALETTE: &[(f32, &str)] = &[
-    (0.0, "#00000000"),
-    (5.0, "#357f727f"),
-    (10.0, "#3fae86aa"),
-    (15.0, "#62c153d9"),
-    (20.0, "#00ff00ff"),
-    (25.0, "#40ff40ff"),
-    (30.0, "#00c800ff"),
-    (35.0, "#ffff00ff"),
-    (40.0, "#ffc040ff"),
-    (45.0, "#ff8000ff"),
-    (50.0, "#ff0000ff"),
-    (55.0, "#ff0080ff"),
-    (60.0, "#ff00ffff"),
-    (65.0, "#c000ffff"),
-    (70.0, "#ffffffff"),
-    (75.0, "#ffffffff"),
+    (-32.0, "#00000000"),
+    (-31.5, "#00000000"),
+    (-31.0, "#00000000"),
+    (-30.5, "#00000000"),
+    (-30.0, "#00000000"),
+    (-29.5, "#00000000"),
+    (-29.0, "#00000000"),
+    (-28.5, "#00000000"),
+    (-28.0, "#00000000"),
+    (-27.5, "#00000000"),
+    (-27.0, "#00000000"),
+    (-26.5, "#00000000"),
+    (-26.0, "#00000000"),
+    (-25.5, "#00000000"),
+    (-25.0, "#00000000"),
+    (-24.5, "#00000000"),
+    (-24.0, "#00000000"),
+    (-23.5, "#00000000"),
+    (-23.0, "#00000000"),
+    (-22.5, "#00000000"),
+    (-22.0, "#00000000"),
+    (-21.5, "#00000000"),
+    (-21.0, "#00000000"),
+    (-20.5, "#00000000"),
+    (-20.0, "#00000000"),
+    (-19.5, "#00000000"),
+    (-19.0, "#00000000"),
+    (-18.5, "#00000000"),
+    (-18.0, "#00000000"),
+    (-17.5, "#00000000"),
+    (-17.0, "#00000000"),
+    (-16.5, "#00000000"),
+    (-16.0, "#00000000"),
+    (-15.5, "#00000000"),
+    (-15.0, "#00000000"),
+    (-14.5, "#00000000"),
+    (-14.0, "#00000000"),
+    (-13.5, "#00000000"),
+    (-13.0, "#00000000"),
+    (-12.5, "#00000000"),
+    (-12.0, "#00000000"),
+    (-11.5, "#00000000"),
+    (-11.0, "#00000000"),
+    (-10.5, "#00000000"),
+    (-10.0, "#00000000"),
+    (-9.5, "#00000000"),
+    (-9.0, "#00000000"),
+    (-8.5, "#00000000"),
+    (-8.0, "#00000000"),
+    (-7.5, "#00000000"),
+    (-7.0, "#00000000"),
+    (-6.5, "#00000000"),
+    (-6.0, "#00000000"),
+    (-5.5, "#00000000"),
+    (-5.0, "#00000000"),
+    (-4.5, "#00000000"),
+    (-4.0, "#00000000"),
+    (-3.5, "#00000000"),
+    (-3.0, "#00000000"),
+    (-2.5, "#00000000"),
+    (-2.0, "#00000000"),
+    (-1.5, "#00000000"),
+    (-1.0, "#00000000"),
+    (-0.5, "#00000000"),
+    (0.0, "#8b939200"),
+    (0.5, "#87909107"),
+    (1.0, "#828c900e"),
+    (1.5, "#7d888f15"),
+    (2.0, "#78848e1c"),
+    (2.5, "#73808e23"),
+    (3.0, "#6f7c8d2a"),
+    (3.5, "#6a788c31"),
+    (4.0, "#65748b38"),
+    (4.5, "#60708a3f"),
+    (5.0, "#5c6d8946"),
+    (5.5, "#5769884d"),
+    (6.0, "#52658755"),
+    (6.5, "#4d61865c"),
+    (7.0, "#495d8563"),
+    (7.5, "#4459846a"),
+    (8.0, "#3f558371"),
+    (8.5, "#3a518278"),
+    (9.0, "#364e827f"),
+    (9.5, "#37518486"),
+    (10.0, "#3955868d"),
+    (10.5, "#3b598894"),
+    (11.0, "#3d5d8a9b"),
+    (11.5, "#3f618da2"),
+    (12.0, "#41658faa"),
+    (12.5, "#436991b1"),
+    (13.0, "#456d93b8"),
+    (13.5, "#477195bf"),
+    (14.0, "#497598c6"),
+    (14.5, "#4a799acd"),
+    (15.0, "#4c7d9cd4"),
+    (15.5, "#4e819edb"),
+    (16.0, "#5085a0e2"),
+    (16.5, "#5289a3e9"),
+    (17.0, "#548da5f0"),
+    (17.5, "#5691a7f7"),
+    (18.0, "#5895a9ff"),
+    (18.5, "#5a99abff"),
+    (19.0, "#5c9daeff"),
+    (19.5, "#4ca58eff"),
+    (20.0, "#3cad6eff"),
+    (20.5, "#2db64eff"),
+    (21.0, "#2aaf48ff"),
+    (21.5, "#27a943ff"),
+    (22.0, "#25a33eff"),
+    (22.5, "#229c38ff"),
+    (23.0, "#1f9633ff"),
+    (23.5, "#1d902eff"),
+    (24.0, "#1a8928ff"),
+    (24.5, "#188323ff"),
+    (25.0, "#157d1eff"),
+    (25.5, "#127618ff"),
+    (26.0, "#107013ff"),
+    (26.5, "#0d6a0eff"),
+    (27.0, "#0b6409ff"),
+    (27.5, "#237308ff"),
+    (28.0, "#3b8207ff"),
+    (28.5, "#539106ff"),
+    (29.0, "#6ba105ff"),
+    (29.5, "#83b004ff"),
+    (30.0, "#9bbf03ff"),
+    (30.5, "#b3cf02ff"),
+    (31.0, "#cbde01ff"),
+    (31.5, "#e3ed00ff"),
+    (32.0, "#fcfd00ff"),
+    (32.5, "#f8f800ff"),
+    (33.0, "#f4f300ff"),
+    (33.5, "#f1ee00ff"),
+    (34.0, "#ede900ff"),
+    (34.5, "#e9e400ff"),
+    (35.0, "#e6df00ff"),
+    (35.5, "#e2da00ff"),
+    (36.0, "#ded500ff"),
+    (36.5, "#dbd000ff"),
+    (37.0, "#d7cb00ff"),
+    (37.5, "#d3c600ff"),
+    (38.0, "#d0c100ff"),
+    (38.5, "#ccbc00ff"),
+    (39.0, "#c8b700ff"),
+    (39.5, "#c5b300ff"),
+    (40.0, "#fa9400ff"),
+    (40.5, "#f69000ff"),
+    (41.0, "#f28d01ff"),
+    (41.5, "#ee8a01ff"),
+    (42.0, "#ea8702ff"),
+    (42.5, "#e78403ff"),
+    (43.0, "#e38103ff"),
+    (43.5, "#df7e04ff"),
+    (44.0, "#db7b05ff"),
+    (44.5, "#d77805ff"),
+    (45.0, "#d47406ff"),
+    (45.5, "#d07106ff"),
+    (46.0, "#cc6e07ff"),
+    (46.5, "#c86b08ff"),
+    (47.0, "#c46808ff"),
+    (47.5, "#c16509ff"),
+    (48.0, "#bd620aff"),
+    (48.5, "#b95f0aff"),
+    (49.0, "#b55c0bff"),
+    (49.5, "#b2590cff"),
+    (50.0, "#f9230bff"),
+    (50.5, "#f2230cff"),
+    (51.0, "#ec230dff"),
+    (51.5, "#e6230eff"),
+    (52.0, "#df240fff"),
+    (52.5, "#d92410ff"),
+    (53.0, "#d32411ff"),
+    (53.5, "#cd2412ff"),
+    (54.0, "#c62513ff"),
+    (54.5, "#c02514ff"),
+    (55.0, "#ba2516ff"),
+    (55.5, "#b42517ff"),
+    (56.0, "#ad2618ff"),
+    (56.5, "#a72619ff"),
+    (57.0, "#a1261aff"),
+    (57.5, "#9b261bff"),
+    (58.0, "#94271cff"),
+    (58.5, "#8e271dff"),
+    (59.0, "#88271eff"),
+    (59.5, "#822820ff"),
+    (60.0, "#ca99b4ff"),
+    (60.5, "#c992b0ff"),
+    (61.0, "#c98badff"),
+    (61.5, "#c885a9ff"),
+    (62.0, "#c87ea6ff"),
+    (62.5, "#c778a2ff"),
+    (63.0, "#c7719fff"),
+    (63.5, "#c76a9bff"),
+    (64.0, "#c66498ff"),
+    (64.5, "#c65d94ff"),
+    (65.0, "#c55791ff"),
+    (65.5, "#c5508dff"),
+    (66.0, "#c44a8aff"),
+    (66.5, "#c44386ff"),
+    (67.0, "#c43c83ff"),
+    (67.5, "#c3367fff"),
+    (68.0, "#c32f7cff"),
+    (68.5, "#c22978ff"),
+    (69.0, "#c22275ff"),
+    (69.5, "#c21c72ff"),
+    (70.0, "#9a24e0ff"),
+    (70.5, "#9522dbff"),
+    (71.0, "#9021d7ff"),
+    (71.5, "#8b20d2ff"),
+    (72.0, "#861fceff"),
+    (72.5, "#811ec9ff"),
+    (73.0, "#7c1dc5ff"),
+    (73.5, "#781cc1ff"),
+    (74.0, "#731bbcff"),
+    (74.5, "#6e1ab8ff"),
+    (75.0, "#6918b3ff"),
+    (75.5, "#6417afff"),
+    (76.0, "#5f16aaff"),
+    (76.5, "#5b15a6ff"),
+    (77.0, "#5614a2ff"),
+    (77.5, "#51139dff"),
+    (78.0, "#4c1299ff"),
+    (78.5, "#471194ff"),
+    (79.0, "#421090ff"),
+    (79.5, "#3e0f8cff"),
+    (80.0, "#84fdffff"),
+    (80.5, "#80f5f9ff"),
+    (81.0, "#7deef3ff"),
+    (81.5, "#79e7edff"),
+    (82.0, "#76e0e7ff"),
+    (82.5, "#73d9e1ff"),
+    (83.0, "#6fd2dbff"),
+    (83.5, "#6ccbd5ff"),
+    (84.0, "#69c4cfff"),
+    (84.5, "#65bdc9ff"),
+    (85.0, "#62b5c4ff"),
+    (85.5, "#5eaebeff"),
+    (86.0, "#5ba7b8ff"),
+    (86.5, "#58a0b2ff"),
+    (87.0, "#5499acff"),
+    (87.5, "#5192a6ff"),
+    (88.0, "#4e8ba0ff"),
+    (88.5, "#4a849aff"),
+    (89.0, "#477d94ff"),
+    (89.5, "#44768fff"),
+    (90.0, "#a16549ff"),
+    (90.5, "#9b5a41ff"),
+    (91.0, "#965038ff"),
+    (91.5, "#914630ff"),
+    (92.0, "#8c3c28ff"),
+    (92.5, "#873220ff"),
+    (93.0, "#822818ff"),
+    (93.5, "#7d1e10ff"),
+    (94.0, "#781408ff"),
+    (94.5, "#730a01ff"),
 ];
 
 fn hex_color(hex: &str) -> Color {
@@ -185,7 +412,7 @@ fn lowest_field<'a>(
 /// Shared render options for whole frames and tiles: transparent
 /// background and bilinear sampling. Bilinear blends gate *values*
 /// before color mapping (falling back to nearest at non-valid gates),
-/// so boundaries between 5 dBZ steps fade instead of stepping blockily
+/// so boundaries between 0.5 dBZ steps fade instead of stepping blockily
 /// and MapLibre's own bilinear filtering no longer mixes hues.
 fn sweep_options(
     size: u32,
@@ -458,19 +685,24 @@ mod tests {
     #[test]
     fn reflectivity_scale_matches_table() {
         let scale = reflectivity_scale();
-        // Highest threshold at or below the value wins. Below 5 dBZ is
-        // fully transparent; alpha ramps in through 15 dBZ, with a
-        // floor high enough to stay visible under the layer opacity.
-        assert_eq!(scale.color(-1.0).to_rgba8(), [0, 0, 0, 0]);
-        assert_eq!(scale.color(4.9).to_rgba8(), [0, 0, 0, 0]);
-        assert_eq!(scale.color(5.0).to_rgba8(), [0x35, 0x7f, 0x72, 127]);
-        assert_eq!(scale.color(9.9).to_rgba8(), [0x35, 0x7f, 0x72, 127]);
-        assert_eq!(scale.color(10.0).to_rgba8(), [0x3f, 0xae, 0x86, 170]);
-        assert_eq!(scale.color(15.0).to_rgba8(), [0x62, 0xc1, 0x53, 217]);
-        assert_eq!(scale.color(20.0).to_rgba8(), [0x00, 0xff, 0x00, 255]);
-        assert_eq!(scale.color(32.0).to_rgba8(), [0x00, 0xc8, 0x00, 255]);
-        assert_eq!(scale.color(52.0).to_rgba8(), [0xff, 0x00, 0x00, 255]);
-        assert_eq!(scale.color(99.0).to_rgba8(), [0xff, 0xff, 0xff, 255]);
+        // RadarScope's Low-Filter table has 254 entries at 0.5 dBZ intervals.
+        assert_eq!(REFLECTIVITY_PALETTE.len(), 254);
+        assert!(REFLECTIVITY_PALETTE
+            .windows(2)
+            .all(|pair| { (pair[1].0 - pair[0].0 - 0.5).abs() < 1e-6 }));
+        // Highest threshold at or below the value wins.
+        assert_eq!(scale.color(-33.0).to_rgba8(), [0, 0, 0, 0]);
+        assert_eq!(scale.color(0.0).to_rgba8(), [0x8b, 0x93, 0x92, 0]);
+        assert_eq!(scale.color(0.5).to_rgba8(), [0x87, 0x90, 0x91, 7]);
+        assert_eq!(scale.color(4.9).to_rgba8(), [0x60, 0x70, 0x8a, 63]);
+        assert_eq!(scale.color(5.0).to_rgba8(), [0x5c, 0x6d, 0x89, 70]);
+        assert_eq!(scale.color(17.9).to_rgba8(), [0x56, 0x91, 0xa7, 247]);
+        assert_eq!(scale.color(18.0).to_rgba8(), [0x58, 0x95, 0xa9, 255]);
+        assert_eq!(scale.color(20.0).to_rgba8(), [0x3c, 0xad, 0x6e, 255]);
+        assert_eq!(scale.color(32.0).to_rgba8(), [0xfc, 0xfd, 0x00, 255]);
+        assert_eq!(scale.color(50.0).to_rgba8(), [0xf9, 0x23, 0x0b, 255]);
+        assert_eq!(scale.color(94.5).to_rgba8(), [0x73, 0x0a, 0x01, 255]);
+        assert_eq!(scale.color(99.0).to_rgba8(), [0x73, 0x0a, 0x01, 255]);
         assert_eq!(scale.levels().len(), REFLECTIVITY_PALETTE.len());
     }
 
@@ -482,7 +714,7 @@ mod tests {
         ));
         assert_eq!(
             product_scale(Product::Reflectivity).color(20.0).to_rgba8(),
-            [0x00, 0xff, 0x00, 255]
+            [0x3c, 0xad, 0x6e, 255]
         );
         // Velocity keeps the crate's diverging green/red scale.
         assert!(product_scale(Product::Velocity).color(-32.0).g > 0.7);

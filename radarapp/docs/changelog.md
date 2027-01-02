@@ -2,6 +2,7 @@
 
 ## 2027-01-02
 
+- Replaced the reflectivity ramp with RadarScope Standard (Low-Filter)'s exact 0.5 dBZ color table, including alpha, in both rendered frames and the legend.
 - Connected the published site to the `radar-api` Cloudflare Worker, which serves real station metadata, archived NEXRAD frames, WMS playback previews, and map tiles from the public Iowa State NEXRAD/RIDGE services.
 - Rebuilt the `/radarapp/` frontend with the production Worker origin and preserved the source product in detail-tile requests.
 - Renamed the app to USA Radar Stations across the interface, browser title, and installable-app metadata.
