@@ -3,6 +3,7 @@ import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './style.css'
 import { listFrames, listRadars, loadPreview, nearestRadar, type Frame, type Radar } from './api'
+import { searchPlaces, type Place } from './geocode'
 import { PRODUCT_SCALES, scaleGradient, scalePosition, type ProductId } from './colorbar'
 import { FrameLoader } from './frame-loading'
 import { FrameBuffer } from './frame-buffer'
@@ -61,6 +62,8 @@ function renderLegend(product: ProductId) {
 let product: ProductId =
   new URLSearchParams(location.search).get('product') === 'velocity' ? 'velocity' : 'reflectivity'
 const WINDOW_HOURS = 24
+const RADAR_RANGE_KM = 240
+const KM_PER_DEGREE_LATITUDE = 111.32
 let radars: Radar[] = []
 let frames: Frame[] = []
 let index = 0
@@ -164,6 +167,53 @@ let rangeRingMarker: maplibregl.Marker | null = null
 let rangeRingSvg: SVGSVGElement | null = null
 let rangeRingCircle: SVGCircleElement | null = null
 let ringRadar: Radar | null = null
+let userLocationMarker: maplibregl.Marker | null = null
+let searchLocationMarker: maplibregl.Marker | null = null
+
+function createLocationPin(label: string, className: string) {
+  const pin = document.createElement('div')
+  pin.className = className
+  pin.setAttribute('role', 'img')
+  pin.setAttribute('aria-label', label)
+  pin.title = label
+  pin.innerHTML = `
+    <svg viewBox="0 0 32 40" aria-hidden="true">
+      <path d="M16 2C8.3 2 2 8.3 2 16c0 10.5 14 22 14 22s14-11.5 14-22C30 8.3 23.7 2 16 2Z" fill="#2563eb" stroke="#fff" stroke-width="2" />
+      <circle cx="16" cy="16" r="5" fill="#fff" />
+    </svg>`
+  return pin
+}
+
+function setLocationMarker(
+  marker: maplibregl.Marker | null,
+  latitude: number,
+  longitude: number,
+  label: string,
+  className: string,
+): maplibregl.Marker | null {
+  if (!map) return marker
+  if (marker) {
+    marker.setLngLat([longitude, latitude])
+    marker.getElement().setAttribute('aria-label', label)
+    marker.getElement().title = label
+    return marker
+  }
+  return new maplibregl.Marker({ element: createLocationPin(label, className), anchor: 'bottom' })
+    .setLngLat([longitude, latitude])
+    .addTo(map)
+}
+
+function showUserLocation(latitude: number, longitude: number) {
+  userLocationMarker = setLocationMarker(
+    userLocationMarker, latitude, longitude, 'Your location', 'user-location-pin',
+  )
+}
+
+function showSearchLocation(place: Place) {
+  searchLocationMarker = setLocationMarker(
+    searchLocationMarker, place.lat, place.lon, `Searched location: ${place.label}`, 'search-location-pin',
+  )
+}
 
 /// Red dot + dashed 240 km range ring for the selected site, as DOM
 /// markers so they always paint above the radar raster (GeoJSON
@@ -206,7 +256,7 @@ function setSiteOverlay(radar: Radar) {
 function updateRangeRingSize() {
   if (!map || !ringRadar || !rangeRingSvg || !rangeRingCircle) return
   const p0 = map.project([ringRadar.lon, ringRadar.lat])
-  const p1 = map.project([ringRadar.lon, ringRadar.lat + 240 / 111.32])
+  const p1 = map.project([ringRadar.lon, ringRadar.lat + RADAR_RANGE_KM / KM_PER_DEGREE_LATITUDE])
   const r = Math.max(1, Math.round(Math.abs(p1.y - p0.y)))
   rangeRingSvg.setAttribute('width', String(r * 2))
   rangeRingSvg.setAttribute('height', String(r * 2))
@@ -374,6 +424,23 @@ function loadFrames(radarId: string) {
   void frameLoader.load(`${radarId}|${product}|${WINDOW_HOURS}`)
 }
 
+/// Fit the range ring to the available viewport instead of relying on a
+/// fixed zoom, which leaves the ring too small on large screens.
+function fitRadarRange(radar: Radar) {
+  if (!map) return
+  const latDelta = RADAR_RANGE_KM / KM_PER_DEGREE_LATITUDE
+  const lonDelta = latDelta / Math.max(Math.cos(radar.lat * Math.PI / 180), 0.01)
+  const container = map.getContainer()
+  const padding = Math.min(container.clientWidth, container.clientHeight) * 0.08
+  map.fitBounds(
+    [
+      [radar.lon - lonDelta, radar.lat - latDelta],
+      [radar.lon + lonDelta, radar.lat + latDelta],
+    ],
+    { padding, duration: 500 },
+  )
+}
+
 function selectRadar(id: string, fly = true) {
   const radar = radars.find((r) => r.id === id)
   if (!radar) return
@@ -382,16 +449,19 @@ function selectRadar(id: string, fly = true) {
   params.set('radar', id)
   history.replaceState(null, '', `${location.pathname}?${params}`)
   loadFrames(id)
-  if (fly && map) map.flyTo({ center: [radar.lon, radar.lat], zoom: 6, duration: 500 })
+  if (fly) fitRadarRange(radar)
   setSiteOverlay(radar)
   updateStationButtonsActive()
 }
 
-// Radar search: a combobox whose suggestion list drops down from the
-// input. Filters by site id or city/state name; Enter, click, or
-// arrow keys + Enter pick a station; Escape / outside click closes.
-let suggestionMatches: Radar[] = []
+/// Location search: geocode place suggestions, then choose the nearest
+/// radar to the selected place. Enter/click selects a suggestion; if Enter
+/// is pressed before suggestions arrive, the first geocoding result is used.
+let suggestionMatches: Place[] = []
 let suggestionActive = -1
+let searchDebounce: ReturnType<typeof setTimeout> | null = null
+let searchController: AbortController | null = null
+let searchVersion = 0
 
 function closeRadarSuggestions() {
   radarSuggestions.hidden = true
@@ -400,6 +470,29 @@ function closeRadarSuggestions() {
   radarSearch.setAttribute('aria-activedescendant', '')
   suggestionMatches = []
   suggestionActive = -1
+}
+
+function cancelLocationSearch() {
+  if (searchDebounce !== null) {
+    clearTimeout(searchDebounce)
+    searchDebounce = null
+  }
+  searchController?.abort()
+  searchController = null
+  searchVersion += 1
+}
+
+function showSearchMessage(message: string) {
+  suggestionMatches = []
+  suggestionActive = -1
+  radarSuggestions.replaceChildren()
+  const li = document.createElement('li')
+  li.className = 'no-results'
+  li.textContent = message
+  radarSuggestions.append(li)
+  radarSuggestions.hidden = false
+  radarSearch.setAttribute('aria-expanded', 'true')
+  radarSearch.setAttribute('aria-activedescendant', '')
 }
 
 function highlightSuggestion(next: number) {
@@ -419,38 +512,81 @@ function highlightSuggestion(next: number) {
   }
 }
 
-function openRadarSuggestions() {
-  const q = radarSearch.value.trim().toUpperCase()
-  suggestionMatches = radars.filter(
-    (r) => !q || r.id.includes(q) || r.name.toUpperCase().includes(q),
-  )
-  radarSuggestions.replaceChildren()
-  if (!suggestionMatches.length) {
-    const li = document.createElement('li')
-    li.className = 'no-results'
-    li.textContent = 'No radars match'
-    radarSuggestions.append(li)
+function showLocationSuggestions(places: Place[]) {
+  if (!places.length) {
+    showSearchMessage('No locations found')
+    return
   }
-  for (const r of suggestionMatches) {
+  suggestionMatches = places
+  radarSuggestions.replaceChildren()
+  places.forEach((place, index) => {
     const li = document.createElement('li')
-    li.id = `suggestion-${r.id}`
+    li.id = `suggestion-${index}`
     li.role = 'option'
     li.setAttribute('aria-selected', 'false')
-    li.textContent = `${r.id} — ${r.name}`
-    li.addEventListener('click', () => chooseSuggestion(r.id))
-    li.addEventListener('mouseenter', () => highlightSuggestion(suggestionMatches.indexOf(r)))
+    li.textContent = place.label
+    li.addEventListener('click', () => { void chooseSuggestion(place) })
+    li.addEventListener('mouseenter', () => highlightSuggestion(index))
     radarSuggestions.append(li)
-  }
+  })
   radarSuggestions.hidden = false
   radarSearch.setAttribute('aria-expanded', 'true')
   highlightSuggestion(0)
 }
 
-function chooseSuggestion(id: string) {
-  radarSearch.value = ''
+async function runLocationSearch(query: string, selectFirst = false) {
+  const version = ++searchVersion
+  searchController?.abort()
+  const controller = new AbortController()
+  searchController = controller
+  try {
+    const places = await searchPlaces(query, controller.signal)
+    if (version !== searchVersion || controller.signal.aborted) return
+    if (selectFirst) {
+      if (places.length) await chooseSuggestion(places[0])
+      else showSearchMessage('No locations found')
+    } else {
+      showLocationSuggestions(places)
+    }
+  } catch (err) {
+    if (version !== searchVersion || controller.signal.aborted) return
+    showSearchMessage(`Location search failed: ${err instanceof Error ? err.message : err}`)
+  } finally {
+    if (searchController === controller) searchController = null
+  }
+}
+
+function openRadarSuggestions() {
+  cancelLocationSearch()
+  const query = radarSearch.value.trim()
+  if (query.length < 2) {
+    closeRadarSuggestions()
+    return
+  }
+  showSearchMessage('Searching…')
+  searchDebounce = setTimeout(() => {
+    searchDebounce = null
+    void runLocationSearch(query)
+  }, 400)
+}
+
+async function chooseSuggestion(place: Place) {
+  cancelLocationSearch()
   closeRadarSuggestions()
+  radarSearch.value = ''
   radarSearch.blur()
-  selectRadar(id)
+  showSearchLocation(place)
+  setStatus(`Finding nearest radar to ${place.label}…`)
+  try {
+    const [nearest] = await nearestRadar(place.lat, place.lon)
+    if (!nearest) {
+      setStatus('No radar stations available for that location.')
+      return
+    }
+    selectRadar(nearest.id)
+  } catch (err) {
+    setStatus(`Nearest-radar lookup failed: ${err instanceof Error ? err.message : err}`)
+  }
 }
 
 async function init() {
@@ -518,6 +654,24 @@ async function init() {
   radarSearch.addEventListener('focus', openRadarSuggestions)
   radarSearch.addEventListener('input', openRadarSuggestions)
   radarSearch.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      cancelLocationSearch()
+      closeRadarSuggestions()
+      return
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      const query = radarSearch.value.trim()
+      const pick = suggestionMatches[suggestionActive] ?? suggestionMatches[0]
+      if (pick) {
+        void chooseSuggestion(pick)
+      } else if (query) {
+        cancelLocationSearch()
+        closeRadarSuggestions()
+        void runLocationSearch(query, true)
+      }
+      return
+    }
     if (radarSuggestions.hidden) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -525,16 +679,13 @@ async function init() {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       highlightSuggestion(suggestionActive - 1)
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      const pick = suggestionMatches[suggestionActive]
-      if (pick) chooseSuggestion(pick.id)
-    } else if (e.key === 'Escape') {
-      closeRadarSuggestions()
     }
   })
   document.addEventListener('pointerdown', (e) => {
-    if (!searchBox.contains(e.target as Node)) closeRadarSuggestions()
+    if (!searchBox.contains(e.target as Node)) {
+      cancelLocationSearch()
+      closeRadarSuggestions()
+    }
   })
   stationsBtn.addEventListener('click', () => {
     stationsVisible = !stationsVisible
@@ -550,8 +701,10 @@ async function init() {
     locateBtn.disabled = true
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
+        const { latitude, longitude } = pos.coords
+        showUserLocation(latitude, longitude)
         try {
-          const [nearest] = await nearestRadar(pos.coords.latitude, pos.coords.longitude)
+          const [nearest] = await nearestRadar(latitude, longitude)
           if (nearest) selectRadar(nearest.id)
         } catch (err) {
           setStatus(`Nearest-radar lookup failed: ${err instanceof Error ? err.message : err}`)

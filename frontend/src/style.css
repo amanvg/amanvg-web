@@ -24,7 +24,7 @@ html, body, #app { height: 100%; margin: 0; }
 button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: wait; }
 
-/* Radar search combobox: suggestion list drops down from the input. */
+/* Location search combobox: suggestion list drops down from the input. */
 .site-dot {
   width: 16px;
   height: 16px;
@@ -34,6 +34,23 @@ button:disabled { opacity: 0.5; cursor: wait; }
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
   pointer-events: none;
 }
+
+.user-location-pin,
+.search-location-pin {
+  width: 28px;
+  height: 35px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.45));
+}
+
+.user-location-pin svg,
+.search-location-pin svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.search-location-pin path { fill: #7c3aed; }
 
 .range-ring {
   pointer-events: none;
