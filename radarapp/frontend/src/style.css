@@ -294,16 +294,20 @@ select option { background: var(--row-a); color: var(--text); }
   white-space: nowrap;
 }
 #time-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 80px;
   margin-top: 20px;
   overflow: visible;
   color: var(--text);
   font-family: var(--display);
-  font-size: 80px;
+  font-size: 60px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0;
+  text-align: center;
   text-overflow: clip;
   white-space: nowrap;
 }
