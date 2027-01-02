@@ -1,0 +1,6 @@
+.DS_Store
+backend/target/
+
+# The website publishes the built PWA icons at radarapp/icons/.
+!icons/
+!icons/**

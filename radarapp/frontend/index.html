@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#141e17" />
+    <meta name="description" content="USA Radar Stations — free, open-source NEXRAD radar viewer with reflectivity and velocity from public NOAA/Unidata data." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Vollkorn:ital,wght@0,400;1,400&family=Work+Sans:wght@600;700&display=swap" rel="stylesheet" />
+    <title>USA Radar Stations — NEXRAD Reflectivity</title>
+  </head>
+  <body>
+    <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="icon-radar" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 12 18.5 5.5M12 4v2M20 12h-2M12 20v-2M4 12h2" />
+      </symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m15.5 15.5 4 4" />
+      </symbol>
+      <symbol id="icon-locate" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="6" />
+        <circle cx="12" cy="12" r="2" />
+        <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+      </symbol>
+      <symbol id="icon-chevron-left" viewBox="0 0 24 24">
+        <path d="m15 5-7 7 7 7" />
+      </symbol>
+      <symbol id="icon-chevron-right" viewBox="0 0 24 24">
+        <path d="m9 5 7 7-7 7" />
+      </symbol>
+      <symbol id="icon-play" viewBox="0 0 24 24">
+        <path d="M8 5v14l11-7Z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24">
+        <path d="M8 5v14M16 5v14" stroke-width="3" />
+      </symbol>
+    </svg>
+    <div id="app">
+      <header id="toolbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#icon-radar"></use></svg></span>
+          <span class="brand-copy"><strong>USA Radar Stations</strong><span id="product-label" class="muted">reflectivity · lowest tilt</span></span>
+        </div>
+        <div class="controls" role="group" aria-label="Radar controls">
+          <div class="search-box">
+            <svg class="search-icon icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+            <input id="radar-search" type="text" placeholder="Search location…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="radar-suggestions" aria-activedescendant="" aria-label="Search location" />
+            <ul id="radar-suggestions" class="suggestions" role="listbox" hidden></ul>
+          </div>
+          <button id="locate" class="control-button" type="button" title="Nearest radar to my location">
+            <svg class="icon" aria-hidden="true"><use href="#icon-locate"></use></svg><span>Nearest</span>
+          </button>
+          <button id="toggle-stations" class="control-button" type="button" aria-pressed="false" title="Show or hide radar-station buttons on the map">
+            <svg class="icon" aria-hidden="true"><use href="#icon-radar"></use></svg><span id="stations-label">Show radar buttons</span>
+          </button>
+        </div>
+      </header>
+      <div class="stripes top-stripes" aria-hidden="true"></div>
+
+      <div class="workspace">
+        <section class="station-banner" aria-label="Selected radar station">
+          <strong id="banner-station">Selected station</strong>
+          <div class="product-switch" role="group" aria-label="Radar product">
+            <button class="product-button" type="button" data-product="reflectivity" aria-pressed="true">Reflectivity</button>
+            <button class="product-button" type="button" data-product="velocity" aria-pressed="false">Velocity</button>
+          </div>
+        </section>
+
+        <div class="dashboard">
+          <aside class="sidebar" aria-label="Radar display settings">
+            <div class="readout">
+              <div class="readout-heading"><span>Frame</span><span id="frame-state" class="frame-state">—</span></div>
+              <div id="time-label">—</div>
+              <span id="preload-status" class="muted"></span>
+            </div>
+            <div class="settings">
+              <div class="setting-row"><span>Tilt</span><span>Lowest</span></div>
+              <div class="setting-row"><span>Frames</span><span id="buffer-count">– of –</span></div>
+              <label class="setting-row setting-control"><span>Speed</span>
+                <select id="speed">
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="2">2×</option>
+                  <option value="4">4×</option>
+                  <option value="8">8×</option>
+                  <option value="16">16×</option>
+                </select>
+              </label>
+              <label class="setting-row setting-control opacity-control"><span>Opacity</span>
+                <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.85" />
+              </label>
+            </div>
+            <div class="station-picker">
+              <label for="radar-select">Station</label>
+              <select id="radar-select" aria-label="Radar site"></select>
+            </div>
+          </aside>
+
+          <div class="map-column">
+            <div class="viewport">
+              <main id="map" role="application" aria-label="Radar map"></main>
+              <div id="status" role="alert" class="empty"><span id="status-text"></span><button id="retry-load" type="button" hidden>Retry</button></div>
+            </div>
+
+            <footer id="player">
+              <div class="transport">
+                <button id="prev" type="button" aria-label="Previous frame"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-left"></use></svg></button>
+                <button id="play" type="button" aria-label="Play loop" aria-pressed="false">
+                  <svg class="icon play-icon" aria-hidden="true"><use href="#icon-play"></use></svg>
+                  <svg class="icon pause-icon" aria-hidden="true"><use href="#icon-pause"></use></svg>
+                  <span id="play-label">Play</span>
+                </button>
+                <button id="next" type="button" aria-label="Next frame"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"></use></svg></button>
+                <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Frame" disabled />
+                <span id="frame-count">– / –</span>
+              </div>
+              <div id="legend" aria-label="Reflectivity legend, decibels">
+                <span id="legend-label" class="legend-label">Reflectivity (dBZ)</span>
+                <div id="colorbar"></div>
+                <div id="colorbar-ticks"></div>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </div>
+      <div class="stripes bottom-stripes" aria-hidden="true"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
