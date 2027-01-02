@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-02
+
+- Replaced the bright Esri World Street Map with Esri World Dark Gray Canvas and its labeled reference layer, giving the map a muted dark treatment that matches the site without losing geographic context.
+
 ## 2026-12-26
 
 - Scrubbing and playback now use decoded radar images, with sharper tiles loaded only for the frame you stop on.

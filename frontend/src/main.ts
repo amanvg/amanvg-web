@@ -84,26 +84,38 @@ function tileTemplate(frame: Frame): string {
   return `${import.meta.env.VITE_API_BASE ?? ''}/tiles/${frame.product}/${frame.radar}/{z}/{x}/{y}.png?time=${encodeURIComponent(frame.time)}`
 }
 
-/// The one and only basemap: Esri World Street Map (free, key-less).
-/// Light like RadarScope's default: roads, town names, state/country
-/// labels — the radar echo stays visible because radar tiles are
-/// opaque-ish and saturated, not because the land is dark. CARTO's
+/// The one and only basemap: Esri World Dark Gray Canvas (free, key-less).
+/// Its muted base keeps the radar colors and the site's dark theme in
+/// balance. The separate reference layer keeps town names and state/country
+/// labels visible without making the land bright again. CARTO's
 /// basemaps.cartocdn.com used to be key-less but now serves dimmed
 /// "API KEY REQUIRED" watermark tiles without a key, so don't use it.
 /// Note Esri's tile order is {z}/{y}/{x}, not XYZ's {z}/{x}/{y}.
+const BASEMAP_ATTRIBUTION = 'Tiles © Esri — Sources: Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS user community'
+
 function basemapStyle(): maplibregl.StyleSpecification {
   return {
     version: 8,
     sources: {
       basemap: {
         type: 'raster',
-        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256,
-        attribution: 'Tiles © Esri — Source: Esri, HERE, Garmin, FAO, NOAA, USGS, NGA, CartoDB',
+        attribution: BASEMAP_ATTRIBUTION,
+        maxzoom: 19,
+      },
+      'basemap-reference': {
+        type: 'raster',
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256,
+        attribution: BASEMAP_ATTRIBUTION,
         maxzoom: 19,
       },
     },
-    layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }],
+    layers: [
+      { id: 'basemap', type: 'raster', source: 'basemap' },
+      { id: 'basemap-reference', type: 'raster', source: 'basemap-reference' },
+    ],
   }
 }
 

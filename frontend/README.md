@@ -23,9 +23,10 @@ returned by `/api/frames` are rebased onto it.
 
 ## What it does (MVP, `docs/mvp-scope.md`)
 
-- Esri World Street Map basemap (light, key-less, with roads and
-  place labels; CARTO now watermarks key-less tiles); a red site dot
-  with a dashed 240 km range ring marks the selected station.
+- Esri World Dark Gray Canvas basemap (dark, muted, key-less, with roads
+  and place labels via its base/reference layers; CARTO now watermarks
+  key-less tiles); a red site dot with a dashed 240 km range ring marks
+  the selected station.
 - Play, pause, step or scrub up to 40 scans from the last 24 hours. The list
   refreshes every 2 minutes and preserves the selected UTC time when possible.
 - The browser buffers one decoded 512px Web Mercator preview per scan (about
