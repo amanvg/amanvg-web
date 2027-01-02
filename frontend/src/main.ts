@@ -21,7 +21,7 @@ const $ = <T extends HTMLElement>(sel: string) => {
 }
 
 const mapEl = $('#map')
-const productSelect = $<HTMLSelectElement>('#product-select')
+const productButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-product]'))
 const radarSelect = $<HTMLSelectElement>('#radar-select')
 const radarSearch = $<HTMLInputElement>('#radar-search')
 const radarSuggestions = $<HTMLUListElement>('#radar-suggestions')
@@ -37,7 +37,10 @@ const scrub = $<HTMLInputElement>('#scrub')
 const speedSel = $<HTMLSelectElement>('#speed')
 const opacity = $<HTMLInputElement>('#opacity')
 const timeLabel = $('#time-label')
+const frameMeta = $('#frame-meta')
+const frameState = $('#frame-state')
 const frameCount = $('#frame-count')
+const bufferCount = $('#buffer-count')
 const preloadStatus = $('#preload-status')
 const statusEl = $('#status')
 const statusText = $('#status-text')
@@ -45,6 +48,7 @@ const retryBtn = $<HTMLButtonElement>('#retry-load')
 const colorbar = $('#colorbar')
 const colorbarTicks = $('#colorbar-ticks')
 const legendLabel = $('#legend-label')
+const bannerStation = $('#banner-station')
 const productLabel = $('#product-label')
 
 function renderLegend(product: ProductId) {
@@ -63,6 +67,16 @@ function renderLegend(product: ProductId) {
 
 let product: ProductId =
   new URLSearchParams(location.search).get('product') === 'velocity' ? 'velocity' : 'reflectivity'
+
+function syncProductControls() {
+  for (const button of productButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.product === product))
+  }
+}
+
+function updateStationBanner(radar: Radar) {
+  bannerStation.textContent = `${radar.id} — ${radar.name}`
+}
 
 function updateDocumentTitle() {
   const productName = product === 'velocity' ? 'Velocity' : 'Reflectivity'
@@ -85,6 +99,17 @@ let scrubbing = false
 let detailTimer: number | undefined
 const buffer = new FrameBuffer(loadPreview, presentFrame)
 const localTime = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' })
+
+function formatLocalTime(when: Date) {
+  const parts = localTime.formatToParts(when)
+  const time = parts
+    .filter((part) => part.type !== 'dayPeriod')
+    .map((part) => part.value)
+    .join('')
+    .trim()
+  const period = parts.find((part) => part.type === 'dayPeriod')?.value ?? ''
+  return { time, period }
+}
 const stationMarkers = new Map<string, maplibregl.Marker>()
 
 /// Slippy-tile template for `frame` (product + radar + time are baked
@@ -313,12 +338,17 @@ function presentFrame() {
     const frame = frames[match.index]
     const when = new Date(frame.time)
     timeLabel.dataset.time = frame.time
-    timeLabel.textContent = `${localTime.format(when)} local${match.index === frames.length - 1 ? ' · LATEST' : ''}\n` +
-      `${when.toISOString().slice(0, 19).replace('T', ' ')} UTC`
+    const { time, period } = formatLocalTime(when)
+    const latest = match.index === frames.length - 1
+    timeLabel.textContent = time
+    frameState.textContent = latest ? 'Latest' : `Frame ${match.index + 1}`
+    frameMeta.textContent = `${period ? `${period} local • ` : 'Local • '}${when.toISOString().slice(0, 19).replace('T', ' ')} UTC`
   } else {
     radarLayer?.clear()
     delete timeLabel.dataset.time
     timeLabel.textContent = '—'
+    frameState.textContent = '—'
+    frameMeta.textContent = ''
   }
   preloadStatus.dataset.ready = String(buffer.ready === frames.length)
   if (!exact) {
@@ -329,6 +359,7 @@ function presentFrame() {
   } else {
     preloadStatus.textContent = buffer.failures ? `${buffer.failures} unavailable` : ''
   }
+  bufferCount.textContent = `${buffer.ready + buffer.failures} of ${frames.length}`
   if (exact) scheduleDetail()
 }
 
@@ -384,6 +415,9 @@ function clearDisplayedFrames() {
   buffer.setWindow(frames, index)
   displayedKey = null
   timeLabel.textContent = '—'
+  frameState.textContent = '—'
+  frameMeta.textContent = ''
+  bufferCount.textContent = '– of –'
   delete timeLabel.dataset.time
   preloadStatus.textContent = ''
   preloadStatus.dataset.ready = 'false'
@@ -468,6 +502,7 @@ function selectRadar(id: string, fly = true) {
   const radar = radars.find((r) => r.id === id)
   if (!radar) return
   radarSelect.value = id
+  updateStationBanner(radar)
   updateDocumentTitle()
   const params = new URLSearchParams(location.search)
   params.set('radar', id)
@@ -614,7 +649,7 @@ async function chooseSuggestion(place: Place) {
 }
 
 async function init() {
-  productSelect.value = product
+  syncProductControls()
   renderLegend(product)
   const initial = new URLSearchParams(location.search).get('radar') ?? 'KDDC'
   try {
@@ -636,6 +671,7 @@ async function init() {
     radarSelect.append(opt)
   }
   radarSelect.value = initialRadar.id
+  updateStationBanner(initialRadar)
   updateDocumentTitle()
 
   // Let Vite serve the worker from its own bundle, not the optimized dependency directory.
@@ -667,16 +703,21 @@ async function init() {
   loadFrames(radarSelect.value)
 
   radarSelect.addEventListener('change', () => selectRadar(radarSelect.value))
-  productSelect.addEventListener('change', () => {
-    product = productSelect.value as ProductId
-    const params = new URLSearchParams(location.search)
-    params.set('product', product)
-    history.replaceState(null, '', `${location.pathname}?${params}`)
-    renderLegend(product)
-    updateDocumentTitle()
-    setPlaying(false)
-    if (radarSelect.value) loadFrames(radarSelect.value)
-  })
+  for (const button of productButtons) {
+    button.addEventListener('click', () => {
+      const nextProduct = button.dataset.product as ProductId
+      if (nextProduct === product) return
+      product = nextProduct
+      syncProductControls()
+      const params = new URLSearchParams(location.search)
+      params.set('product', product)
+      history.replaceState(null, '', `${location.pathname}?${params}`)
+      renderLegend(product)
+      updateDocumentTitle()
+      setPlaying(false)
+      if (radarSelect.value) loadFrames(radarSelect.value)
+    })
+  }
   radarSearch.addEventListener('focus', openRadarSuggestions)
   radarSearch.addEventListener('input', openRadarSuggestions)
   radarSearch.addEventListener('keydown', (e) => {
