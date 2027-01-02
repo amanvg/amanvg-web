@@ -119,7 +119,7 @@ function tileTemplate(frame: Frame): string {
 /// basemaps.cartocdn.com used to be key-less but now serves dimmed
 /// "API KEY REQUIRED" watermark tiles without a key, so don't use it.
 /// Note Esri's tile order is {z}/{y}/{x}, not XYZ's {z}/{x}/{y}.
-const BASEMAP_ATTRIBUTION = 'Tiles © Esri — Sources: Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS user community'
+const BASEMAP_ATTRIBUTION = '© Esri'
 
 function basemapStyle(): maplibregl.StyleSpecification {
   return {
