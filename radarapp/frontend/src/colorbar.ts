@@ -1,8 +1,9 @@
 // Colorbars matching the backend's render scales exactly
 // (backend/src/render.rs `product_scale()`): reflectivity uses the
 // palette in `REFLECTIVITY_PALETTE` (RGB hex copied verbatim, alpha
-// copied from the `#RRGGBBAA` entries, so the legend matches the
-// rendered bytes); velocity uses nexrad-render `velocity_scale()`.
+// copied from the `#RRGGBBAA` entries, including the halved alpha below
+// 20 dBZ, so the legend matches the rendered bytes); velocity uses
+// nexrad-render `velocity_scale()`.
 // A value takes the color of the highest level at or below it. If the
 // backend scale changes, regenerate these tables from the new scale —
 // do not edit one side alone.
@@ -14,7 +15,7 @@ export interface ScaleLevel {
   value: number
   /** CSS hex, converted from the crate's 0..1 rgb floats. */
   color: string
-  /** 8-bit alpha (default 255). Reflectivity is transparent at 0 dBZ and opaque from 18 dBZ. */
+  /** 8-bit alpha (default 255). Reflectivity below 20 dBZ uses half the normal alpha. */
   alpha?: number
 }
 
@@ -43,45 +44,45 @@ export const PRODUCT_SCALES: Record<ProductId, ProductScale> = {
     tickStep: 5, // label every 5 dBZ while the gradient uses every 0.5 dBZ color
     levels: [
       { value: 0, color: '#8b9392', alpha: 0 },
-      { value: 0.5, color: '#879091', alpha: 7 },
-      { value: 1, color: '#828c90', alpha: 14 },
-      { value: 1.5, color: '#7d888f', alpha: 21 },
-      { value: 2, color: '#78848e', alpha: 28 },
-      { value: 2.5, color: '#73808e', alpha: 35 },
-      { value: 3, color: '#6f7c8d', alpha: 42 },
-      { value: 3.5, color: '#6a788c', alpha: 49 },
-      { value: 4, color: '#65748b', alpha: 56 },
-      { value: 4.5, color: '#60708a', alpha: 63 },
-      { value: 5, color: '#5c6d89', alpha: 70 },
-      { value: 5.5, color: '#576988', alpha: 77 },
-      { value: 6, color: '#526587', alpha: 85 },
-      { value: 6.5, color: '#4d6186', alpha: 92 },
-      { value: 7, color: '#495d85', alpha: 99 },
-      { value: 7.5, color: '#445984', alpha: 106 },
-      { value: 8, color: '#3f5583', alpha: 113 },
-      { value: 8.5, color: '#3a5182', alpha: 120 },
-      { value: 9, color: '#364e82', alpha: 127 },
-      { value: 9.5, color: '#375184', alpha: 134 },
-      { value: 10, color: '#395586', alpha: 141 },
-      { value: 10.5, color: '#3b5988', alpha: 148 },
-      { value: 11, color: '#3d5d8a', alpha: 155 },
-      { value: 11.5, color: '#3f618d', alpha: 162 },
-      { value: 12, color: '#41658f', alpha: 170 },
-      { value: 12.5, color: '#436991', alpha: 177 },
-      { value: 13, color: '#456d93', alpha: 184 },
-      { value: 13.5, color: '#477195', alpha: 191 },
-      { value: 14, color: '#497598', alpha: 198 },
-      { value: 14.5, color: '#4a799a', alpha: 205 },
-      { value: 15, color: '#4c7d9c', alpha: 212 },
-      { value: 15.5, color: '#4e819e', alpha: 219 },
-      { value: 16, color: '#5085a0', alpha: 226 },
-      { value: 16.5, color: '#5289a3', alpha: 233 },
-      { value: 17, color: '#548da5', alpha: 240 },
-      { value: 17.5, color: '#5691a7', alpha: 247 },
-      { value: 18, color: '#5895a9' },
-      { value: 18.5, color: '#5a99ab' },
-      { value: 19, color: '#5c9dae' },
-      { value: 19.5, color: '#4ca58e' },
+      { value: 0.5, color: '#879091', alpha: 3 },
+      { value: 1, color: '#828c90', alpha: 7 },
+      { value: 1.5, color: '#7d888f', alpha: 10 },
+      { value: 2, color: '#78848e', alpha: 14 },
+      { value: 2.5, color: '#73808e', alpha: 17 },
+      { value: 3, color: '#6f7c8d', alpha: 21 },
+      { value: 3.5, color: '#6a788c', alpha: 24 },
+      { value: 4, color: '#65748b', alpha: 28 },
+      { value: 4.5, color: '#60708a', alpha: 31 },
+      { value: 5, color: '#5c6d89', alpha: 35 },
+      { value: 5.5, color: '#576988', alpha: 38 },
+      { value: 6, color: '#526587', alpha: 42 },
+      { value: 6.5, color: '#4d6186', alpha: 46 },
+      { value: 7, color: '#495d85', alpha: 49 },
+      { value: 7.5, color: '#445984', alpha: 53 },
+      { value: 8, color: '#3f5583', alpha: 56 },
+      { value: 8.5, color: '#3a5182', alpha: 60 },
+      { value: 9, color: '#364e82', alpha: 63 },
+      { value: 9.5, color: '#375184', alpha: 67 },
+      { value: 10, color: '#395586', alpha: 70 },
+      { value: 10.5, color: '#3b5988', alpha: 74 },
+      { value: 11, color: '#3d5d8a', alpha: 77 },
+      { value: 11.5, color: '#3f618d', alpha: 81 },
+      { value: 12, color: '#41658f', alpha: 85 },
+      { value: 12.5, color: '#436991', alpha: 88 },
+      { value: 13, color: '#456d93', alpha: 92 },
+      { value: 13.5, color: '#477195', alpha: 95 },
+      { value: 14, color: '#497598', alpha: 99 },
+      { value: 14.5, color: '#4a799a', alpha: 102 },
+      { value: 15, color: '#4c7d9c', alpha: 106 },
+      { value: 15.5, color: '#4e819e', alpha: 109 },
+      { value: 16, color: '#5085a0', alpha: 113 },
+      { value: 16.5, color: '#5289a3', alpha: 116 },
+      { value: 17, color: '#548da5', alpha: 120 },
+      { value: 17.5, color: '#5691a7', alpha: 123 },
+      { value: 18, color: '#5895a9', alpha: 127 },
+      { value: 18.5, color: '#5a99ab', alpha: 127 },
+      { value: 19, color: '#5c9dae', alpha: 127 },
+      { value: 19.5, color: '#4ca58e', alpha: 127 },
       { value: 20, color: '#3cad6e' },
       { value: 20.5, color: '#2db64e' },
       { value: 21, color: '#2aaf48' },

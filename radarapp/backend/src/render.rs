@@ -55,13 +55,14 @@ pub struct Frame {
 
 /// RadarScope Standard (Low-Filter) reflectivity palette (dBZ → hex).
 ///
-/// This mirrors the bundled `DR-LowFilter.pal` resource: 254 solid-color
-/// entries at 0.5 dBZ intervals from -32 through 94.5 dBZ. Each value takes
-/// the color of the highest level at or below it. Hex values are 8-digit
+/// This mirrors the bundled `DR-LowFilter.pal` resource: 254 color entries
+/// at 0.5 dBZ intervals from -32 through 94.5 dBZ. Each value takes the
+/// color of the highest level at or below it. Hex values are 8-digit
 /// `#RRGGBBAA` so the frontend's hex strings match the rendered bytes exactly.
 ///
-/// The low end is transparent through 0 dBZ and ramps to full opacity at
-/// 18 dBZ, matching RadarScope's low-filter behavior.
+/// The underlying low-filter ramp reaches full opacity at 18 dBZ. For
+/// reflectivity readings below 20 dBZ, the palette alpha is halved (rounded
+/// down to an 8-bit value); readings at 20 dBZ and above are unchanged.
 pub const REFLECTIVITY_PALETTE: &[(f32, &str)] = &[
     (-32.0, "#00000000"),
     (-31.5, "#00000000"),
@@ -128,45 +129,45 @@ pub const REFLECTIVITY_PALETTE: &[(f32, &str)] = &[
     (-1.0, "#00000000"),
     (-0.5, "#00000000"),
     (0.0, "#8b939200"),
-    (0.5, "#87909107"),
-    (1.0, "#828c900e"),
-    (1.5, "#7d888f15"),
-    (2.0, "#78848e1c"),
-    (2.5, "#73808e23"),
-    (3.0, "#6f7c8d2a"),
-    (3.5, "#6a788c31"),
-    (4.0, "#65748b38"),
-    (4.5, "#60708a3f"),
-    (5.0, "#5c6d8946"),
-    (5.5, "#5769884d"),
-    (6.0, "#52658755"),
-    (6.5, "#4d61865c"),
-    (7.0, "#495d8563"),
-    (7.5, "#4459846a"),
-    (8.0, "#3f558371"),
-    (8.5, "#3a518278"),
-    (9.0, "#364e827f"),
-    (9.5, "#37518486"),
-    (10.0, "#3955868d"),
-    (10.5, "#3b598894"),
-    (11.0, "#3d5d8a9b"),
-    (11.5, "#3f618da2"),
-    (12.0, "#41658faa"),
-    (12.5, "#436991b1"),
-    (13.0, "#456d93b8"),
-    (13.5, "#477195bf"),
-    (14.0, "#497598c6"),
-    (14.5, "#4a799acd"),
-    (15.0, "#4c7d9cd4"),
-    (15.5, "#4e819edb"),
-    (16.0, "#5085a0e2"),
-    (16.5, "#5289a3e9"),
-    (17.0, "#548da5f0"),
-    (17.5, "#5691a7f7"),
-    (18.0, "#5895a9ff"),
-    (18.5, "#5a99abff"),
-    (19.0, "#5c9daeff"),
-    (19.5, "#4ca58eff"),
+    (0.5, "#87909103"),
+    (1.0, "#828c9007"),
+    (1.5, "#7d888f0a"),
+    (2.0, "#78848e0e"),
+    (2.5, "#73808e11"),
+    (3.0, "#6f7c8d15"),
+    (3.5, "#6a788c18"),
+    (4.0, "#65748b1c"),
+    (4.5, "#60708a1f"),
+    (5.0, "#5c6d8923"),
+    (5.5, "#57698826"),
+    (6.0, "#5265872a"),
+    (6.5, "#4d61862e"),
+    (7.0, "#495d8531"),
+    (7.5, "#44598435"),
+    (8.0, "#3f558338"),
+    (8.5, "#3a51823c"),
+    (9.0, "#364e823f"),
+    (9.5, "#37518443"),
+    (10.0, "#39558646"),
+    (10.5, "#3b59884a"),
+    (11.0, "#3d5d8a4d"),
+    (11.5, "#3f618d51"),
+    (12.0, "#41658f55"),
+    (12.5, "#43699158"),
+    (13.0, "#456d935c"),
+    (13.5, "#4771955f"),
+    (14.0, "#49759863"),
+    (14.5, "#4a799a66"),
+    (15.0, "#4c7d9c6a"),
+    (15.5, "#4e819e6d"),
+    (16.0, "#5085a071"),
+    (16.5, "#5289a374"),
+    (17.0, "#548da578"),
+    (17.5, "#5691a77b"),
+    (18.0, "#5895a97f"),
+    (18.5, "#5a99ab7f"),
+    (19.0, "#5c9dae7f"),
+    (19.5, "#4ca58e7f"),
     (20.0, "#3cad6eff"),
     (20.5, "#2db64eff"),
     (21.0, "#2aaf48ff"),
@@ -693,11 +694,12 @@ mod tests {
         // Highest threshold at or below the value wins.
         assert_eq!(scale.color(-33.0).to_rgba8(), [0, 0, 0, 0]);
         assert_eq!(scale.color(0.0).to_rgba8(), [0x8b, 0x93, 0x92, 0]);
-        assert_eq!(scale.color(0.5).to_rgba8(), [0x87, 0x90, 0x91, 7]);
-        assert_eq!(scale.color(4.9).to_rgba8(), [0x60, 0x70, 0x8a, 63]);
-        assert_eq!(scale.color(5.0).to_rgba8(), [0x5c, 0x6d, 0x89, 70]);
-        assert_eq!(scale.color(17.9).to_rgba8(), [0x56, 0x91, 0xa7, 247]);
-        assert_eq!(scale.color(18.0).to_rgba8(), [0x58, 0x95, 0xa9, 255]);
+        assert_eq!(scale.color(0.5).to_rgba8(), [0x87, 0x90, 0x91, 3]);
+        assert_eq!(scale.color(4.9).to_rgba8(), [0x60, 0x70, 0x8a, 31]);
+        assert_eq!(scale.color(5.0).to_rgba8(), [0x5c, 0x6d, 0x89, 35]);
+        assert_eq!(scale.color(17.9).to_rgba8(), [0x56, 0x91, 0xa7, 123]);
+        assert_eq!(scale.color(18.0).to_rgba8(), [0x58, 0x95, 0xa9, 127]);
+        assert_eq!(scale.color(19.5).to_rgba8(), [0x4c, 0xa5, 0x8e, 127]);
         assert_eq!(scale.color(20.0).to_rgba8(), [0x3c, 0xad, 0x6e, 255]);
         assert_eq!(scale.color(32.0).to_rgba8(), [0xfc, 0xfd, 0x00, 255]);
         assert_eq!(scale.color(50.0).to_rgba8(), [0xf9, 0x23, 0x0b, 255]);
