@@ -3,30 +3,66 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0f172a" />
-    <meta name="description" content="Free, open-source NEXRAD radar viewer — reflectivity and velocity from public NOAA/Unidata data." />
+    <meta name="theme-color" content="#07111f" />
+    <meta name="description" content="USA Radar Stations — free, open-source NEXRAD radar viewer with reflectivity and velocity from public NOAA/Unidata data." />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-    <title>Radar — NEXRAD Reflectivity</title>
+    <title>USA Radar Stations — NEXRAD Reflectivity</title>
   </head>
   <body>
+    <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="icon-radar" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 12 18.5 5.5M12 4v2M20 12h-2M12 20v-2M4 12h2" />
+      </symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m15.5 15.5 4 4" />
+      </symbol>
+      <symbol id="icon-locate" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="6" />
+        <circle cx="12" cy="12" r="2" />
+        <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+      </symbol>
+      <symbol id="icon-chevron-left" viewBox="0 0 24 24">
+        <path d="m15 5-7 7 7 7" />
+      </symbol>
+      <symbol id="icon-chevron-right" viewBox="0 0 24 24">
+        <path d="m9 5 7 7-7 7" />
+      </symbol>
+      <symbol id="icon-play" viewBox="0 0 24 24">
+        <path d="M8 5v14l11-7Z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24">
+        <path d="M8 5v14M16 5v14" stroke-width="3" />
+      </symbol>
+    </svg>
     <div id="app">
       <header id="toolbar">
-        <div class="brand">📡 <strong>radar</strong> <span id="product-label" class="muted">reflectivity · lowest tilt</span></div>
-        <div class="controls">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#icon-radar"></use></svg></span>
+          <span class="brand-copy"><strong>USA Radar Stations</strong><span id="product-label" class="muted">reflectivity · lowest tilt</span></span>
+        </div>
+        <div class="controls" role="group" aria-label="Radar controls">
           <select id="product-select" aria-label="Product">
             <option value="reflectivity" selected>Reflectivity</option>
             <option value="velocity">Velocity</option>
           </select>
           <div class="search-box">
+            <svg class="search-icon icon" aria-hidden="true"><use href="#icon-search"></use></svg>
             <input id="radar-search" type="text" placeholder="Search location…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="radar-suggestions" aria-activedescendant="" aria-label="Search location" />
             <ul id="radar-suggestions" class="suggestions" role="listbox" hidden></ul>
           </div>
           <select id="radar-select" aria-label="Radar site"></select>
-          <button id="toggle-stations" type="button" aria-pressed="false" title="Show or hide radar-station buttons on the map">Show radar buttons</button>
-          <button id="locate" type="button" title="Nearest radar to my location">◎ Nearest</button>
+          <button id="toggle-stations" class="control-button" type="button" aria-pressed="false" title="Show or hide radar-station buttons on the map">
+            <svg class="icon" aria-hidden="true"><use href="#icon-radar"></use></svg><span id="stations-label">Show radar buttons</span>
+          </button>
+          <button id="locate" class="control-button" type="button" title="Nearest radar to my location">
+            <svg class="icon" aria-hidden="true"><use href="#icon-locate"></use></svg><span>Nearest</span>
+          </button>
         </div>
       </header>
 
@@ -37,9 +73,13 @@
 
       <footer id="player">
         <div class="transport">
-          <button id="prev" type="button" aria-label="Previous frame">‹</button>
-          <button id="play" type="button" aria-label="Play loop">▶ Play</button>
-          <button id="next" type="button" aria-label="Next frame">›</button>
+          <button id="prev" type="button" aria-label="Previous frame"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-left"></use></svg></button>
+          <button id="play" type="button" aria-label="Play loop" aria-pressed="false">
+            <svg class="icon play-icon" aria-hidden="true"><use href="#icon-play"></use></svg>
+            <svg class="icon pause-icon" aria-hidden="true"><use href="#icon-pause"></use></svg>
+            <span id="play-label">Play</span>
+          </button>
+          <button id="next" type="button" aria-label="Next frame"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"></use></svg></button>
           <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Frame" disabled />
           <span id="frame-count">– / –</span>
         </div>

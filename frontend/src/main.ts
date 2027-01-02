@@ -27,8 +27,10 @@ const radarSearch = $<HTMLInputElement>('#radar-search')
 const radarSuggestions = $<HTMLUListElement>('#radar-suggestions')
 const searchBox = $('.search-box')
 const stationsBtn = $<HTMLButtonElement>('#toggle-stations')
+const stationsLabel = $('#stations-label')
 const locateBtn = $<HTMLButtonElement>('#locate')
 const playBtn = $<HTMLButtonElement>('#play')
+const playLabel = $('#play-label')
 const prevBtn = $<HTMLButtonElement>('#prev')
 const nextBtn = $<HTMLButtonElement>('#next')
 const scrub = $<HTMLInputElement>('#scrub')
@@ -61,6 +63,13 @@ function renderLegend(product: ProductId) {
 
 let product: ProductId =
   new URLSearchParams(location.search).get('product') === 'velocity' ? 'velocity' : 'reflectivity'
+
+function updateDocumentTitle() {
+  const productName = product === 'velocity' ? 'Velocity' : 'Reflectivity'
+  const radarId = radarSelect.value
+  document.title = `${productName}${radarId ? ` · ${radarId}` : ''} — USA Radar Stations`
+}
+
 const WINDOW_HOURS = 24
 const RADAR_RANGE_KM = 240
 const KM_PER_DEGREE_LATITUDE = 111.32
@@ -336,8 +345,10 @@ function showFrame(i: number) {
 
 function setPlaying(value: boolean) {
   playing = value && frames.length > 1
-  playBtn.textContent = playing ? '⏸ Pause' : '▶ Play'
+  playBtn.dataset.playing = String(playing)
+  playLabel.textContent = playing ? 'Pause' : 'Play'
   playBtn.setAttribute('aria-label', playing ? 'Pause loop' : 'Play loop')
+  playBtn.setAttribute('aria-pressed', String(playing))
   if (timer) clearInterval(timer)
   timer = null
   if (playing) {
@@ -457,6 +468,7 @@ function selectRadar(id: string, fly = true) {
   const radar = radars.find((r) => r.id === id)
   if (!radar) return
   radarSelect.value = id
+  updateDocumentTitle()
   const params = new URLSearchParams(location.search)
   params.set('radar', id)
   history.replaceState(null, '', `${location.pathname}?${params}`)
@@ -624,6 +636,7 @@ async function init() {
     radarSelect.append(opt)
   }
   radarSelect.value = initialRadar.id
+  updateDocumentTitle()
 
   // Let Vite serve the worker from its own bundle, not the optimized dependency directory.
   maplibregl.setWorkerUrl(mapWorkerUrl)
@@ -660,6 +673,7 @@ async function init() {
     params.set('product', product)
     history.replaceState(null, '', `${location.pathname}?${params}`)
     renderLegend(product)
+    updateDocumentTitle()
     setPlaying(false)
     if (radarSelect.value) loadFrames(radarSelect.value)
   })
@@ -702,7 +716,7 @@ async function init() {
   stationsBtn.addEventListener('click', () => {
     stationsVisible = !stationsVisible
     stationsBtn.setAttribute('aria-pressed', String(stationsVisible))
-    stationsBtn.textContent = stationsVisible ? 'Hide radar buttons' : 'Show radar buttons'
+    stationsLabel.textContent = stationsVisible ? 'Hide radar buttons' : 'Show radar buttons'
     refreshStationButtons()
   })
   locateBtn.addEventListener('click', () => {

@@ -2,6 +2,8 @@
 
 ## 2027-01-02
 
+- Renamed the app to USA Radar Stations across the interface, browser title, and installable-app metadata.
+- Restyled the radar controls and playback bar with consistent icon buttons, custom dropdown styling, clearer interaction states, and responsive spacing; the browser tab title now follows the active product and radar station.
 - Replaced the bright Esri World Street Map with Esri World Dark Gray Canvas and its labeled reference layer, giving the map a muted dark treatment that matches the site without losing geographic context.
 
 ## 2026-12-26

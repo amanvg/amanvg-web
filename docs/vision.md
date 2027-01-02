@@ -10,4 +10,4 @@ A free, open-source, no-ads weather radar app so anyone can see what's going on 
 
 ## Naming & branding
 
-Working title TBD. **Do not use "RadarScope" in any name, branding, or assets** (Base Velocity trademark). We reimplement *functionality*, learned from studying their shipped app — never their code, assets, or branding.
+Working title: **USA Radar Stations**. **Do not use "RadarScope" in any name, branding, or assets** (Base Velocity trademark). We reimplement *functionality*, learned from studying their shipped app — never their code, assets, or branding.

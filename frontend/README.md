@@ -1,4 +1,4 @@
-# radar frontend
+# USA Radar Stations frontend
 
 MapLibre + Esri frontend for the `radard` backend (see `../docs/architecture.md`
 and `../docs/api-contract.md`). Vanilla TypeScript + Vite — no framework, so
