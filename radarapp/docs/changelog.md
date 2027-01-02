@@ -2,6 +2,8 @@
 
 ## 2027-01-02
 
+- Connected the published site to the `radar-api` Cloudflare Worker, which serves real station metadata, archived NEXRAD frames, WMS playback previews, and map tiles from the public Iowa State NEXRAD/RIDGE services.
+- Rebuilt the `/radarapp/` frontend with the production Worker origin and preserved the source product in detail-tile requests.
 - Renamed the app to USA Radar Stations across the interface, browser title, and installable-app metadata.
 - Restyled the radar controls and playback bar with consistent icon buttons, custom dropdown styling, clearer interaction states, and responsive spacing; the browser tab title now follows the active product and radar station.
 - Replaced the bright Esri World Street Map with Esri World Dark Gray Canvas and its labeled reference layer, giving the map a muted dark treatment that matches the site without losing geographic context.

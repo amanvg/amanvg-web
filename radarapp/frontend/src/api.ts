@@ -1,4 +1,4 @@
-// Typed client for the radard API (docs/api-contract.md).
+// Typed client for the radard-compatible API (docs/api-contract.md).
 // Base: VITE_API_BASE in production; '' (same origin, Vite proxies /api)
 // in dev. Frame `url`s from the API are root-relative, so rebase them.
 
@@ -25,6 +25,7 @@ export interface Frame {
   bounds: Bounds
   product: string
   radar: string
+  sourceProduct?: string
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {

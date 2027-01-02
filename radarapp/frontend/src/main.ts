@@ -107,7 +107,9 @@ const stationMarkers = new Map<string, maplibregl.Marker>()
 /// Slippy-tile template for `frame` (product + radar + time are baked
 /// in; MapLibre substitutes {z}/{x}/{y}).
 function tileTemplate(frame: Frame): string {
-  return `${API_BASE}/tiles/${frame.product}/${frame.radar}/{z}/{x}/{y}.png?time=${encodeURIComponent(frame.time)}`
+  const params = new URLSearchParams({ time: frame.time })
+  if (frame.sourceProduct) params.set('sourceProduct', frame.sourceProduct)
+  return `${API_BASE}/tiles/${frame.product}/${frame.radar}/{z}/{x}/{y}.png?${params}`
 }
 
 /// The one and only basemap: Esri World Dark Gray Canvas (free, key-less).
